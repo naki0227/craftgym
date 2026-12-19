@@ -46,7 +46,14 @@ def parkour(c: Course) -> Arena:
         finish_z = cursor - 2
         tip = "壁の横を回り込む。壁の上や外周を踏まない"
     elif k == "head":
-        # Low ceiling over individual jump segments: player can build momentum but must time gaps.
+        # Match the first gap to the others, and enter the low ceiling before takeoff.
+        # Otherwise the ceiling's front face blocks forward motion in the first jump.
+        g.extend(
+            [
+                pad(x, z - 17, 2, 1, material="cyan_concrete"),
+                fill(Point(x - 1, 103, z - 19), Point(x + 1, 103, z - 17), "deepslate_tiles"),
+            ]
+        )
         for dz in (-15, -11, -7, -3, 1, 5):
             g.append(pad(x, z + dz, 1, 3))
             g.append(
@@ -57,7 +64,7 @@ def parkour(c: Course) -> Arena:
         finish_z = z + 8
         g.append(pad(x, finish_z, 1, 3, material="emerald_block"))
         finish_z += 1
-        tip = "低い天井の下で踏み切りタイミングを練習"
+        tip = "ダッシュし、足場の縁でジャンプ。1マスの空白を連続で渡る"
     elif k == "ladder":
         g.extend(
             [

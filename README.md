@@ -15,8 +15,9 @@ Minecraftのテクニックを何度も練習し、上達を確かめるため�
 
 チャット入力は不要（緊急時の予備操作として `/trigger cg_exit`、`/trigger cg_stats`、`/trigger cg_retry` を残す）。
 
-## v0.2.1 — 77コース
+## v0.2.2 — 77コース
 
+- 連続頭打ちジャンプの最初の空白を1マスに統一し、助走から天井の下に入る配置に修正。6回の連続ジャンプを実サーバーで確認。
 - ブロッククラッチは後退落下、振り向き落下、離れた発進足場からのジャンプを3段階に分け、壁に接する設置ブロックへの実際の着地・設置数・落下を判定する。
 - MLG・クラッチの結果確定後もサバイバルの操作とアイテムを維持し、ダメージ保護を付けて地上へ自由に降りられるようにする。試行中は実際の落下ダメージを評価するので、高高度のミスでは死亡することがある。次の試行で保護を解除する。
 - 水バケツ等の失敗は接地の直後に確定せず5tick待ち、置く操作を邪魔しない。被ダメージのある遅い水設置を成功にしない。
@@ -54,7 +55,7 @@ PYTHONPATH=src python -m craftgym.build --version 1.21.1 --output build/craftgym
 PYTHONPATH=src python scripts/build_world.py \
   --server-jar /path/to/server-1.21.1.jar \
   --version 1.21.1 --work build/world-runtime \
-  --output dist/CraftGym-1.21.1-v0.2.1.zip --accept-eula
+  --output dist/CraftGym-1.21.1-v0.2.2.zip --accept-eula
 ```
 
 同じ作業ディレクトリの上書きを防ぐため `--work` は新規パスにする。JARのSHA-1は公式配布値と照合する。
@@ -66,7 +67,7 @@ npm ci --prefix integration --ignore-scripts
 node integration/smoke.cjs /path/to/server-1.21.1.jar build/world-runtime/CraftGym build/smoke-runtime --accept-eula
 ```
 
-この検証だけにmineflayerを用いる。公式サーバーだけではプレイヤーのテストができず、手動検証はCIで再現できないため採用。Node依存は独立した `integration/` 内でロックし、生成ワールドにもPythonのビルドにも含めない。サーバーはテスト用コピーをlocalhostに限定して起動し、成功条件のフィクスチャを使う。全ての手動操作を再現するものではない。
+この検証だけにmineflayerを用いる。公式サーバーだけではプレイヤーのテストができず、手動検証はCIで再現できないため採用。Node依存は独立した `integration/` 内でロックし、生成ワールドにもPythonのビルドにも含めない。サーバーはテスト用コピーをlocalhostに限定して起動し、成功条件のフィクスチャと、連続頭打ちの通常移動入力による実際の走破を検証する。全ての手動操作を再現するものではない。
 
 GitHub Actionsの **Build standalone world** は手動実行時にEULA同意を明示できる場合にのみ実行する。地形検証とプレイヤースモークテストに成功したZIPがArtifactに作成される。
 

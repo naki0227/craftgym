@@ -1,5 +1,5 @@
 // Real vanilla server + offline localhost test player. The success scenarios
-// are controlled fixtures, not human performance or full movement simulations.
+// include controlled fixtures and a normal-input head-hitter traversal, not human play.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -98,6 +98,46 @@ async function stop() {
   await exit;
   clearTimeout(timeout);
 }
+async function testHeadHitter() {
+  await bot.lookAt(new Vec3(384.5, 102.62, 410), true);
+  const edges = [368, 372, 376, 380, 384, 388];
+  let next = 0;
+  let lastJump = -10;
+  bot.setControlState("forward", true);
+  bot.setControlState("sprint", true);
+  try {
+    for (let tick = 1; tick <= 130; tick++) {
+      await new Promise((resolve, reject) => {
+        const onTick = () => {
+          clearTimeout(timeout);
+          resolve();
+        };
+        const timeout = setTimeout(() => {
+          bot.off("physicsTick", onTick);
+          reject(new Error("No physics tick during head-hitter"));
+        }, 3000);
+        bot.once("physicsTick", onTick);
+      });
+      const p = bot.entity.position;
+      if (p.x > 396) break;
+      assert(p.y >= 96 && !(tick > 15 && p.z < 362), "Fell from head-hitter");
+      const edge = edges[next];
+      const lower = next === 0 ? edge : edge - 0.015;
+      if (p.z >= lower && p.z <= edge + 0.299 && bot.entity.onGround && tick - lastJump > 2) {
+        bot.setControlState("jump", true);
+        lastJump = tick;
+        next++;
+      } else if (tick > lastJump) {
+        bot.setControlState("jump", false);
+      }
+    }
+  } finally {
+    bot.clearControlStates();
+  }
+  assert.equal(next, edges.length, "Did not jump across all six gaps");
+  await wait(() => bot.entity.position.x > 396, 3000);
+}
+
 async function main() {
   launch();
   await wait(() => log.includes("Done ("), 60000);
@@ -133,6 +173,12 @@ async function main() {
   await score("cg_c07_n", 2);
   await score("cg_c07_wins", 1);
   await exit(576, 64);
+  // Head-hitter: traverse all six gaps using sprint/jump inputs without course teleports.
+  await choose(13, -8, 80, -70, 384, 384);
+  await testHeadHitter();
+  await score("cg_c44_n", 1);
+  await score("cg_c44_wins", 1);
+  await exit(384, 384);
   bot.quit();
   bot = undefined;
   await stop();
@@ -144,6 +190,7 @@ async function main() {
   await score("cg_c14_wins", 1);
   await score("cg_c77_wins", 1);
   await score("cg_c07_wins", 1);
+  await score("cg_c44_wins", 1);
   console.log("SMOKE_DONE");
 }
 
