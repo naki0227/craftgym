@@ -89,12 +89,15 @@ def parkour(c: Course) -> Arena:
         finish_z = z + 5
         tip = "細い足場を連続で渡る"
     elif k == "ice":
-        for i, dz in enumerate((-15, -9, -3, 3, 9)):
-            g.append(pad(x + (i % 2), z + dz, 1, 3, material="packed_ice"))
-        finish_z = z + 13
-        g.append(pad(x, finish_z, 2, 4, material="emerald_block"))
-        finish_z += 2
-        tip = "慣性を残し、着地点を先に調整する"
+        # One-block-wide, two-block-long landings at alternating lateral offsets.
+        # Every gap is three blocks; players need to control ice momentum.
+        g.append(pad(x, z - 17, 1, 6, material="packed_ice"))
+        for dx, dz in ((0, -8), (1, -3), (0, 2)):
+            g.append(pad(x + dx, z + dz, 0, 2, material="packed_ice"))
+        finish_z = z + 7
+        g.append(pad(x, finish_z, 0, 3, material="emerald_block"))
+        finish_z += 1
+        tip = "氷の慣性を調整。幅1マス・長さ2マスの足場と3マスの空白を連続で渡る。"
     elif k == "slime":
         g.extend(
             [
@@ -123,25 +126,18 @@ def parkour(c: Course) -> Arena:
         finish_z = z + 10
         tip = "4マスの空白を3回越える。着地後に助走を作り直す"
     else:
-        # Real mixed route; easier levels have wide landings, not repeated identical squares.
-        # Start ends at -18; subsequent gaps are 2–3, alternating alignment and surfaces.
-        for i, (dx, dz, material) in enumerate(
-            (
-                (0, -15, "smooth_quartz"),
-                (1, -9, "packed_ice"),
-                (-1, -3, "smooth_quartz"),
-                (1, 3, "smooth_quartz"),
-                (0, 7, "emerald_block"),
-            )
-        ):
-            if c.level == 2 and i in (1, 2):
-                dx = 2 if i == 1 else -1
-            half = 1 if c.level == 0 else 0 if i in (1, 3) else 1
+        route = {
+            0: ((0, -15, 1), (1, -10, 1), (-1, -5, 1), (0, 0, 1), (0, 5, 1)),
+            1: ((0, -14, 1), (1, -8, 0), (-1, -3, 0), (0, 3, 0), (0, 9, 1)),
+            2: ((0, -13, 1), (0, -6, 1), (0, 1, 0), (0, 8, 0), (0, 15, 1)),
+        }[c.level]
+        for i, (dx, dz, half) in enumerate(route):
+            material = "emerald_block" if i == len(route) - 1 else "smooth_quartz"
             g.append(pad(x + dx, z + dz, half, 3, material=material))
-        # Low ceiling on the penultimate pad forces controlled takeoff.
-        g.append(fill(Point(x, 103, z + 3), Point(x + 2, 103, z + 5), "deepslate_tiles"))
-        finish_z = z + 8
-        tip = "幅の違う足場・氷・頭打ちを組み合わせた短い総合コース"
+        finish_z = z + route[-1][1] + 1
+        tip = ("2マスの基本ジャンプ", "2〜3マスと幅1マスの精密ジャンプ", "4マスの空白を連続で渡る")[
+            c.level
+        ]
     g.append(plate(finish_x, finish_y + 1, finish_z))
     return Arena(
         g,
@@ -155,46 +151,4 @@ def parkour(c: Course) -> Arena:
         tip,
         ready_plate(x, z - 20),
         clear_area=False,
-    )
-
-
-def bridge(c: Course) -> Arena:
-    x, z, k = c.x, c.z, c.technique
-    g = start_pad(c)
-    finish_z = z - 18 + c.value + 1
-    finish_x = x + (6 if k == "diagonal" else 0)
-    finish_y = 104 if k == "up" else 100
-    g.append(pad(finish_x, finish_z, 2, 5, y=finish_y, material="emerald_block"))
-    g.append(plate(finish_x, finish_y + 1, finish_z + 2))
-    tip = "指定フォームで橋を作り、緑の感圧板へ。フォーム自体は自動判定しない"
-    active: list[str] = []
-    if k == "clutch":
-        g.append(
-            place(
-                x - 4,
-                102,
-                z - 10,
-                'dispenser[facing=east]{Items:[{Slot:0b,id:"minecraft:arrow",count:4}]}',
-            )
-        )
-        active = [
-            f"execute if score @s cg_flag matches 0 if entity {box(x - 2, 101, z - 12, 4, 2, 4)} run {place(x - 5, 102, z - 10, 'redstone_block')}",
-            f"execute if block {x - 5} 102 {z - 10} minecraft:redstone_block run scoreboard players set @s cg_flag 1",
-        ]
-        tip = "橋の途中に矢のノックバックがある。落ちずに復帰してゴール"
-    return Arena(
-        g,
-        f"{x + 0.5} 101 {z - 22.5} 0 0",
-        ["minecraft:white_concrete 64"],
-        [
-            success(
-                plate_condition(finish_x, finish_y + 1, finish_z + 2)
-                + f" if score @s cg_placed matches {max(1, c.value - 4)}.."
-            ),
-            fail("unless entity " + box(x - 12, 90, z - 27, 24, 35, 54)),
-        ],
-        "survival",
-        tip,
-        ready_plate(x, z - 20),
-        active=active,
     )

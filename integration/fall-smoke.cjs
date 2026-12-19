@@ -31,7 +31,7 @@ module.exports = async function testFall({ bot, delay, wait, command, score, tel
     }
   }
   // Lobby → MLG room → water drill using physical buttons only.
-  await choose(-13, -8, -80, -78, 192, 64);
+  await choose("mlg", "c01", 192, 64);
   await delay(600);
   await score("cg_time", 0);
   await score("cg_c01_n", 0);
@@ -85,7 +85,7 @@ module.exports = async function testFall({ bot, delay, wait, command, score, tel
   // Boat MLG: use the real boat item and a second vanilla entity interaction.
   // A near-ground position fixture enables reproducible placement and mounting
   // without pretending a bot's timing is equivalent to a human's 30-block MLG.
-  await choose(-13, -8, -48, -78, 512, 128);
+  await choose("mlg", "c14", 512, 128);
   await bot.equip(bot.inventory.items().find(item => item.name === "oak_boat"), "hand");
   await teleport(513.5, 103.6, 128.5);
   await wait(() => Math.abs(bot.entity.position.x - 513.5) < 0.3);
@@ -112,7 +112,7 @@ module.exports = async function testFall({ bot, delay, wait, command, score, tel
   await exit(512, 128);
   // Beginner boat: real eight-block fall and two normal interactions. Only
   // horizontal movement off the cyan launch is a fixture; damage is vanilla.
-  await choose(-13, -8, -48, -54, 448, 640);
+  await choose("mlg", "c77", 448, 640);
   await bot.equip(bot.inventory.items().find(item => item.name === "oak_boat"), "hand");
   await teleport(449.5, 109, 640.5);
   await wait(() => Math.abs(bot.entity.position.x - 449.5) < 0.3, 5000, 5);
@@ -132,62 +132,4 @@ module.exports = async function testFall({ bot, delay, wait, command, score, tel
   assert(bot.vehicle?.id === lowBoat.id);
   await dismountBoat(lowBoat);
   await exit(448, 640);
-  // A bare-wall miss must allow landing at ground level and manual retry.
-  await choose(0, -8, -16, -78, 384, 64);
-  await teleport(384.5, 113, 65.5);
-  await wait(() => bot.entity.position.y < 101.1);
-  await delay(300);
-  await score("cg_phase", 2);
-  await score("cg_c04_n", 1);
-  await score("cg_c04_wins", 0);
-  assert(bot.entity.position.x < 392, "Clutch miss unexpectedly teleported");
-  await click(389, 69);
-  await atStage(384, 64);
-  // A block not attached to the actual wall must not count as a wall clutch.
-  await command("setblock 387 106 65 minecraft:orange_concrete", "Changed the block");
-  await command("scoreboard players set SmokePlayer cg_blocks 1", "Set [cg_blocks]");
-  await teleport(387.5, 113, 65.5);
-  await wait(() => Math.abs(bot.entity.position.y - 107) < 0.15);
-  await delay(500);
-  await score("cg_phase", 1);
-  await score("cg_c04_n", 1);
-  await teleport(388.5, 107, 65.5); // step off the unattached fixture
-  await wait(() => bot.entity.position.y < 101.1);
-  await delay(300);
-  await score("cg_c04_n", 2);
-  await score("cg_c04_wins", 0);
-  await click(389, 69);
-  await atStage(384, 64);
-  // Controlled placement + usage-score fixture; the fall and ground contact are real.
-  await command("setblock 384 106 65 minecraft:orange_concrete", "Changed the block");
-  await command("scoreboard players set SmokePlayer cg_blocks 1", "Set [cg_blocks]");
-  await teleport(384.5, 113, 65.5);
-  await wait(() => Math.abs(bot.entity.position.y - 107) < 0.15);
-  await delay(500);
-  await score("cg_phase", 2);
-  await score("cg_c04_n", 3);
-  await score("cg_c04_wins", 1);
-  assert(Math.abs(bot.entity.position.y - 107) < 0.15, "Clutch success must stay on the block");
-  assert(Math.abs(bot.entity.position.x - 384.5) < 0.4, "Clutch success unexpectedly teleported");
-  // Walk off naturally, then observe the original result and descend under gravity.
-  await bot.lookAt(new Vec3(390, bot.entity.position.y + 1.62, 65.5), true);
-  bot.setControlState("forward", true);
-  try {
-    await wait(() => bot.entity.position.y < 101.1, 8000);
-  } finally {
-    bot.setControlState("forward", false);
-  }
-  await delay(300);
-  await score("cg_phase", 2);
-  await score("cg_c04_n", 3);
-  await score("cg_c04_wins", 1);
-  assert(bot.entity.position.x < 395, "Ground return was not natural");
-  await click(389, 69);
-  await atStage(384, 64);
-  await command("execute if block 384 106 65 minecraft:air run say CLUTCH_RESET_OK", "CLUTCH_RESET_OK");
-  const clutchExit = bot.blockAt(new Vec3(381, 114, 64));
-  assert(clutchExit && clutchExit.name === "stone_button");
-  await bot.activateBlock(clutchExit);
-  await wait(() => Math.abs(bot.entity.position.x) < 2);
-  await score("cg_phase", 0);
 };

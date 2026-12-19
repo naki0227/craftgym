@@ -7,6 +7,7 @@ const { spawn } = require("node:child_process");
 const mineflayer = require("mineflayer");
 const { Vec3 } = require("vec3");
 const testFall = require("./fall-smoke.cjs");
+const { testClutches, testBridges, testIce, testPearl } = require("./training-smoke.cjs");
 
 const [jarArg, worldArg, workArg, acceptance] = process.argv.slice(2);
 assert(jarArg && worldArg && workArg && acceptance === "--accept-eula",
@@ -61,6 +62,13 @@ async function score(name, value) {
   await command("scoreboard players get SmokePlayer " + name, "has " + value + " [" + name + "]");
   console.log("PASS", name, value);
 }
+async function getScore(name) {
+  const offset = log.length;
+  send("scoreboard players get SmokePlayer " + name);
+  const pattern = new RegExp("SmokePlayer has (-?\\d+) \\[" + name + "\\]");
+  await wait(() => pattern.test(log.slice(offset)));
+  return Number(log.slice(offset).match(pattern)[1]);
+}
 async function teleport(x, y, z) {
   await command("tp SmokePlayer " + x + " " + y + " " + z, "Teleported SmokePlayer");
 }
@@ -74,20 +82,28 @@ async function click(x, z, y = 102) {
   await delay(350);
 }
 async function atStage(x, z) {
-  await wait(() => Math.abs(bot.entity.position.x - x) < 6 &&
+  await wait(() => Math.abs(bot.entity.position.x - x) < 12 &&
     Math.abs(bot.entity.position.z - z) < 26, 25000);
   await delay(500);
   await score("cg_phase", 4);
 }
-async function choose(lobbyX, lobbyZ, roomX, roomZ, x, z) {
-  await click(lobbyX, lobbyZ);
+const installedMenu = fs.readFileSync(path.join(world, "datapacks/craftgym/data/craftgym/function/build/install.mcfunction"), "utf8");
+function menuButton(fn) {
+  const line = installedMenu.split("\n").find(line =>
+    line.startsWith("setblock ") && line.includes('function craftgym:' + fn + '"'));
+  assert(line, "Missing menu command: " + fn);
+  const [,x,y,z] = line.split(" ");
+  return [Number(x), Number(z) - 1, Number(y)];
+}
+async function choose(family, id, x, z) {
+  await click(...menuButton("ui/hall/" + family));
   await wait(() => Math.abs(bot.entity.position.z) > 60);
-  await click(roomX, roomZ);
+  await click(...menuButton(id + "/select"));
   await atStage(x, z);
 }
 async function exit(x, z) {
   await click(x + 22, z + 4);
-  await wait(() => Math.abs(bot.entity.position.x) < 2 && Math.abs(bot.entity.position.z + 17.5) < 2);
+  await wait(() => Math.abs(bot.entity.position.x) < 2 && Math.abs(bot.entity.position.z + 6.5) < 2);
   await score("cg_phase", 0);
 }
 async function stop() {
@@ -154,9 +170,11 @@ async function main() {
   });
   await delay(750);
   await score("cg_phase", 0);
-  await testFall({ bot, delay, wait, command, score, teleport, choose, click, atStage, exit });
+  const ctx = { bot, delay, wait, command, score, teleport, choose, click, atStage, exit, send, getScore };
+  await testFall(ctx);
+  await testClutches(ctx);
   // Parkour: timer waits for actual stone pressure plate, fall automatically retries.
-  await choose(13, -8, 48, -78, 576, 64);
+  await choose("parkour", "c07", 576, 64);
   await score("cg_time", 0);
   await teleport(576.5, 101, 44.5);
   await delay(400);
@@ -168,17 +186,20 @@ async function main() {
   await score("cg_c07_n", 1);
   await teleport(576.5, 101, 44.5);
   await delay(400);
-  await teleport(576.5, 101, 72.5);
+  await teleport(576.5, 101, 70.5);
   await wait(() => bot.entity.position.x > 588);
   await score("cg_c07_n", 2);
   await score("cg_c07_wins", 1);
   await exit(576, 64);
   // Head-hitter: traverse all six gaps using sprint/jump inputs without course teleports.
-  await choose(13, -8, 80, -70, 384, 384);
+  await choose("parkour", "c44", 384, 384);
   await testHeadHitter();
   await score("cg_c44_n", 1);
   await score("cg_c44_wins", 1);
   await exit(384, 384);
+  await testIce(ctx);
+  await testBridges(ctx);
+  await testPearl(ctx);
   bot.quit();
   bot = undefined;
   await stop();
@@ -191,6 +212,7 @@ async function main() {
   await score("cg_c77_wins", 1);
   await score("cg_c07_wins", 1);
   await score("cg_c44_wins", 1);
+  for (const id of ["c05","c06","c33","c10","c11","c12","c50","c58"]) await score("cg_" + id + "_wins", 1);
   console.log("SMOKE_DONE");
 }
 

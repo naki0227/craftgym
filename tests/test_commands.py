@@ -11,7 +11,7 @@ from craftgym.stats import METRICS, objective
 
 class CommandTest(unittest.TestCase):
     def test_catalogue_and_objective_limits(self) -> None:
-        self.assertGreaterEqual(len(COURSES), 60)
+        self.assertGreaterEqual(len(COURSES), 40)
         self.assertEqual({c.family for c in COURSES}, set(FAMILIES))
         self.assertEqual(len({(c.x, c.z) for c in COURSES}), len(COURSES))
         names = [objective(c, m) for c in COURSES for m in METRICS]

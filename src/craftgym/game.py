@@ -1,10 +1,10 @@
 """Shared physical-UI state machine: select → load → ready → active → result."""
 
-from craftgym.arenas import generate_arena
+from craftgym.arenas import arena, generate_arena
 from craftgym.courses import COURSES, FAMILIES
 from craftgym.pack import Pack, action, component, score, tell
 from craftgym.stats import HISTORY_MOD, generate_stats, init_commands
-from craftgym.world_ui import HALLS, hall_key, halls, lobby
+from craftgym.world_ui import HALL_SPAWN_OFFSET, HALLS, LOBBY_SPAWN_Z, hall_key, halls, lobby
 
 DUMMY = (
     "cg_sel",
@@ -21,6 +21,16 @@ DUMMY = (
     "cg_hp",
     "cg_health",
     "cg_prevfall",
+    "cg_lastuse",
+    "cg_airplaced",
+    "cg_vy",
+    "cg_variant",
+    "cg_choice",
+    "cg_sneak_prev",
+    "cg_shift_ticks",
+    "cg_free_ticks",
+    "cg_shift_cycles",
+    "cg_shift_state",
     "cg_sec",
     "cg_dec",
 )
@@ -32,6 +42,8 @@ CRITERIA = {
     "cg_blocks": "minecraft.used:minecraft.orange_concrete",
     "cg_placed": "minecraft.used:minecraft.white_concrete",
     "cg_trident": "minecraft.used:minecraft.trident",
+    "cg_ladder": "minecraft.used:minecraft.ladder",
+    "cg_sneak": "minecraft.custom:minecraft.sneak_time",
 }
 
 
@@ -45,7 +57,7 @@ def dispatch(name: str, selection: str = "cg_sel") -> list[str]:
 def generate_setup(pack: Pack) -> None:
     pack.function(
         "load",
-        ["execute unless data storage craftgym:state {schema:2} run function craftgym:setup"],
+        ["execute unless data storage craftgym:state {schema:3} run function craftgym:setup"],
     )
     constants = {
         "two": 2,
@@ -62,7 +74,7 @@ def generate_setup(pack: Pack) -> None:
     setup.extend(f"scoreboard players set #{k} cg_const {v}" for k, v in constants.items())
     for c in COURSES:
         setup.extend(init_commands(c))
-    setup.append("data modify storage craftgym:state schema set value 2")
+    setup.append("data modify storage craftgym:state schema set value 3")
     pack.function("setup", setup)
 
 
@@ -80,7 +92,7 @@ def generate_navigation(pack: Pack) -> None:
         "game/lobby",
         [
             *reset,
-            "tp @s 0.5 101 -17.5 0 0",
+            f"tp @s 0.5 101 {LOBBY_SPAWN_Z} 0 0",
             action(component("種目のボタンを押す / Select a room", "aqua")),
         ],
     )
@@ -95,7 +107,9 @@ def generate_navigation(pack: Pack) -> None:
     )
     for family in FAMILIES:
         x, z = HALLS[family]
-        pack.function(hall_key(family), [*reset, f"tp @s {x + 0.5} 101 {z - 22.5} 0 0"])
+        pack.function(
+            hall_key(family), [*reset, f"tp @s {x + 0.5} 101 {z + HALL_SPAWN_OFFSET} 0 0"]
+        )
     for c in COURSES:
         pack.function(
             f"{c.key}/select",
@@ -107,6 +121,7 @@ def generate_navigation(pack: Pack) -> None:
                 f"forceload add {c.x - 24} {c.z - 30} {c.x + 24} {c.z + 30}",
                 "scoreboard players set @s cg_phase 3",
                 action(component("コースを準備中 / Loading drill", "aqua")),
+                tell(component(c.title, "aqua", bold=True), component("  " + arena(c).tip)),
             ],
         )
         conditions = " ".join(
@@ -121,7 +136,11 @@ def generate_navigation(pack: Pack) -> None:
     pack.function(
         "game/choose",
         [
-            f"execute unless score @s cg_pick matches 1..{len(COURSES)} run "
+            (
+                "execute "
+                + " ".join(f"unless score @s cg_pick matches {c.id}" for c in COURSES)
+                + " run "
+            )
             + tell(component("無効なコース / Invalid course", "red")),
             *dispatch("select", "cg_pick"),
             "scoreboard players set @s cg_pick 0",
@@ -250,7 +269,7 @@ def generate_game(pack: Pack) -> None:
             "kill @e[type=minecraft:text_display,tag=cg_static]",
             *lobby(),
             *halls(),
-            "setworldspawn 0 101 -17",
+            "setworldspawn 0 101 -6",
             "defaultgamemode adventure",
             "difficulty normal",
             "gamerule spawnRadius 0",

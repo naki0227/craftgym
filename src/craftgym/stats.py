@@ -120,6 +120,19 @@ def generate_stats(pack: Pack, course: Course) -> None:
         score("cg_health"),
         component("/20"),
     ]
+    if course.family == "CLUTCH":
+        info.extend((component(" | 落下中設置 "), score("cg_airplaced")))
+    if course.technique in ("full_shift", "half_shift", "no_shift"):
+        info.extend(
+            (
+                component(" | Shift "),
+                score("cg_shift_ticks"),
+                component("t / 非Shift "),
+                score("cg_free_ticks"),
+                component("t / 切替 "),
+                score("cg_shift_cycles"),
+            )
+        )
     if course.stay_on_result:
         info.append(component("  |  地上のボタンで再挑戦", "aqua"))
     pack.function(

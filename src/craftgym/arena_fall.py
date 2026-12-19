@@ -2,8 +2,8 @@
 
 from craftgym.arena_model import Arena
 from craftgym.courses import Course
-from craftgym.fall_layout import fall_base, wall_clutch_base
-from craftgym.geometry import Point, box, button, fail, fill, grounded, place, success
+from craftgym.fall_layout import fall_base
+from craftgym.geometry import box, fail, grounded, place, success
 
 
 def mounted(entity: str) -> list[str]:
@@ -155,104 +155,3 @@ def mlg(c: Course) -> Arena:
         ]
     )
     return Arena(g, start, items, checks, "survival", tip, ready, entities, active, setup=setup)
-
-
-def clutch(c: Course) -> Arena:
-    k, x, z = c.technique, c.x, c.z
-    wall_drop = k in ("block", "chain", "wall", "ladder", "trapdoor", "water_wall")
-    h = 12 if wall_drop else 18
-    if wall_drop:
-        g, start, ready, tip = wall_clutch_base(c)
-    else:
-        g, start, ready = fall_base(c, h, wall=True, offset=c.value)
-        tip = "壁面にブロックを置いて足場に着地"
-    items = ["minecraft:orange_concrete 16"]
-    target = box(x, 103, z - 5, 0, h, 10)
-    checks: list[str] = []
-    active: list[str] = []
-    entities: list[str] = []
-    block = "orange_concrete"
-    if k in ("ladder", "water_wall"):
-        item, block = ("ladder", "ladder") if k == "ladder" else ("water_bucket", "water")
-        items = [f"minecraft:{item}"]
-        checks = [
-            success(
-                f"if entity {target} if block ~ ~ ~ minecraft:{block} if block ~-1 ~ ~ minecraft:deepslate_tiles if score @s cg_hp matches 195.."
-            )
-        ]
-        tip = "壁へ設置した道具で落下を止める"
-    elif k == "trapdoor":
-        items, block = ["minecraft:oak_trapdoor 8"], "oak_trapdoor"
-        checks = [
-            grounded(
-                target,
-                "if block ~ ~-0.1 ~ minecraft:oak_trapdoor if block ~-1 ~-0.1 ~ minecraft:deepslate_tiles",
-            )
-        ]
-        tip = "壁にトラップドアを設置し、その上で止まる"
-    elif k in ("pearl", "wind"):
-        g.append(fill(Point(x + 7, 107, z - 2), Point(x + 10, 107, z + 2), "emerald_block"))
-        item = "ender_pearl" if k == "pearl" else "wind_charge"
-        items = [f"minecraft:{item} 3"]
-        stat = "cg_pearl" if k == "pearl" else "cg_wind"
-        checks = [grounded(box(x + 7, 108, z - 2, 3, 1, 4), f"if score @s {stat} matches 1..")]
-        tip = "落下前に道具を使い、緑色の復帰用足場へ"
-    elif k in ("knockback", "combo"):
-        top = 100 + h
-        px = x + c.value
-        g.extend(
-            [
-                place(
-                    px,
-                    top + 1,
-                    z - 3,
-                    'dispenser[facing=south]{Items:[{Slot:0b,id:"minecraft:arrow",count:8}]}',
-                ),
-                *button(
-                    px + 3, top + 1, z - 2, "発射 / LAUNCH", "game/begin", tag="cg_trial_label"
-                ),
-            ]
-        )
-        active = [
-            f"execute if score @s cg_time matches 1 run {place(px + 1, top + 1, z - 3, 'redstone_block')}",
-            f"execute if score @s cg_time matches 5 run {place(px + 1, top + 1, z - 3, 'air')}",
-            "execute if entity @s[nbt={HurtTime:10s}] run scoreboard players set @s cg_flag 1",
-        ]
-        if k == "combo":
-            active.extend(
-                [
-                    f"execute if score @s cg_time matches 10 run {place(px + 1, top + 1, z - 3, 'redstone_block')}",
-                    f"execute if score @s cg_time matches 15 run {place(px + 1, top + 1, z - 3, 'air')}",
-                ]
-            )
-        checks = [
-            grounded(
-                target,
-                "if block ~ ~-0.1 ~ minecraft:orange_concrete if block ~-1 ~-0.1 ~ minecraft:deepslate_tiles if score @s cg_flag matches 1",
-            )
-        ]
-        ready = "if score @s cg_phase matches -1"  # launch button starts the attempt
-        tip = "発射ボタンから矢のノックバックを受け、足場を設置"
-    else:
-        count = 3 if k == "chain" else 1
-        # Preserve the last airborne fall distance; OnGround resets the NBT value.
-        active.append(
-            "execute unless entity @s[nbt={OnGround:1b}] store result score @s cg_prevfall run data get entity @s FallDistance 10"
-        )
-        checks = [
-            grounded(
-                target,
-                f"if block ~ ~-0.1 ~ minecraft:{block} "
-                "if block ~-1 ~-0.1 ~ minecraft:deepslate_tiles "
-                f"if score @s cg_blocks matches {count}.. if score @s cg_prevfall matches 1..",
-            )
-        ]
-        if k == "chain":
-            tip = "3個以上連続で設置し、最後の足場に着地"
-    checks.extend(
-        [
-            fail("if entity @s[y=100,dy=3] if entity @s[nbt={OnGround:1b}]"),
-            fail("unless entity " + box(x - 12, 79, z - 15, 24, 60, 30)),
-        ]
-    )
-    return Arena(g, start, items, checks, "survival", tip, ready, entities, active)

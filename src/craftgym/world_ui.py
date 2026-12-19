@@ -1,6 +1,6 @@
 """Physical lobby, drill halls and result platforms."""
 
-from craftgym.courses import COLORS, COURSES, FAMILIES, FAMILY_NAMES, Course
+from craftgym.courses import COLORS, FAMILIES, FAMILY_NAMES, Course, menu_courses
 from craftgym.geometry import Point, button, fill, label, place
 
 HALLS = {family: ((i % 3 - 1) * 64, -64 - (i // 3) * 64) for i, family in enumerate(FAMILIES)}
@@ -27,21 +27,32 @@ def shell(x: int, z: int, hx: int, hz: int, color: str) -> list[str]:
     ]
 
 
+LOBBY_SPAWN_Z = -6.5
+HALL_SPAWN_OFFSET = -10.5
+
+
+def lobby_button(index: int) -> tuple[int, int]:
+    return (index % 3 - 1) * 5, -2 + (index // 3) * 5
+
+
+def hall_button(family: str, index: int) -> tuple[int, int]:
+    x, z = HALLS[family]
+    columns = min(5, len(menu_courses(family)))
+    return x - (columns - 1) * 2 + (index % columns) * 4, z - 6 + (index // columns) * 5
+
+
 def lobby() -> list[str]:
     g = [
-        *shell(0, 0, 22, 22, "cyan"),
-        fill(Point(-2, 100, -21), Point(2, 100, 21), "polished_deepslate"),
-        label(0.5, 106, 0.5, "C R A F T G Y M", "aqua", scale=3.0),
-        label(0.5, 104, 0.5, "練習する。記録する。上達する。", "white", scale=1.6),
-        label(0.5, 103, -13.5, "種目のボタンを押す / Choose a training room", "white"),
+        *shell(0, 0, 8, 8, "cyan"),
+        label(0.5, 105, -0.5, "CraftGym", "aqua", scale=2.2),
+        label(0.5, 104, -4.5, "種目を選択", "white", scale=1.0),
     ]
     for i, family in enumerate(FAMILIES):
-        x, z = (i % 3 - 1) * 13, -6 + (i // 3) * 13
+        x, z = lobby_button(i)
         g.extend(
             [
-                fill(Point(x - 4, 100, z - 3), Point(x + 4, 100, z + 3), f"{COLORS[i]}_concrete"),
-                fill(Point(x - 3, 101, z), Point(x + 3, 103, z), "polished_deepslate"),
-                *button(x, 102, z - 1, f"{FAMILY_NAMES[i]} / {family}", hall_key(family)),
+                fill(Point(x - 1, 100, z - 1), Point(x + 1, 100, z + 1), f"{COLORS[i]}_concrete"),
+                *button(x, 102, z, FAMILY_NAMES[i], hall_key(family), label_scale=1.0),
             ]
         )
     return g
@@ -51,26 +62,28 @@ def halls() -> list[str]:
     commands: list[str] = []
     for i, family in enumerate(FAMILIES):
         x, z = HALLS[family]
-        commands.extend(shell(x, z, 23, 27, COLORS[i]))
+        courses = menu_courses(family)
+        columns = min(5, len(courses))
+        rows = (len(courses) + columns - 1) // columns
+        hx = (columns - 1) * 2 + 3
+        hz = max(12, -6 + (rows - 1) * 5 + 3)
+        commands.extend(shell(x, z, hx, hz, COLORS[i]))
         commands.extend(
             [
-                label(x + 0.5, 106, z - 21.5, f"{FAMILY_NAMES[i]}  /  {family}", "aqua", scale=2.5),
-                label(x + 0.5, 104, z - 21.5, "ボタンで種目と難易度を選択"),
-                *button(x - 19, 102, z - 23, "ロビー / LOBBY", "game/lobby"),
+                label(x + 0.5, 105, z - 8.5, FAMILY_NAMES[i], "aqua", scale=1.6),
+                *button(x - hx + 1, 102, z - 8, "ロビー", "game/lobby", label_scale=0.9),
             ]
         )
-        courses = [c for c in COURSES if c.family == family]
         for j, c in enumerate(courses):
-            px = x - 16 + (j % 5) * 8
-            pz = z - 13 + (j // 5) * 8
+            px, pz = hall_button(family, j)
             commands.extend(
                 [
                     fill(
-                        Point(px - 2, 100, pz - 2),
-                        Point(px + 2, 100, pz + 2),
+                        Point(px - 1, 100, pz - 1),
+                        Point(px + 1, 100, pz + 1),
                         f"{COLORS[i]}_concrete",
                     ),
-                    *button(px, 102, pz, c.title, f"{c.key}/select"),
+                    *button(px, 102, pz, c.title, f"{c.key}/select", label_scale=0.87),
                 ]
             )
     return commands
@@ -82,7 +95,7 @@ def result_pad(c: Course, tip: str) -> list[str]:
         fill(Point(x + 12, 99, z - 8), Point(x + 23, 100, z + 8), "polished_deepslate"),
         fill(Point(x + 13, 100, z - 7), Point(x + 22, 100, z + 7), "smooth_quartz"),
         label(x + 17.5, 105, z - 4.5, c.title, "aqua", tag="cg_course_label"),
-        label(x + 17.5, 103.7, z - 4.5, tip, scale=0.9, tag="cg_course_label"),
+        label(x + 17.5, 103.7, z - 4.5, tip, scale=0.75, tag="cg_course_label"),
     ]
     for dx, title, function in (
         (13, "もう一回", "game/retry"),
@@ -102,5 +115,5 @@ def start_controls(c: Course, title: str, start: str) -> list[str]:
     x, z = c.x, c.z
     return [
         *button(x + 5, 102, z - 22, "退出 / EXIT", "game/lobby", tag="cg_trial_label"),
-        label(x + 0.5, 104, z - 22.5, title, "white", scale=1.1, tag="cg_trial_label"),
+        label(x + 0.5, 104, z - 22.5, title, "white", scale=0.75, tag="cg_trial_label"),
     ]

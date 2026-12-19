@@ -1,8 +1,11 @@
 """Connect drill-specific arenas to shared geometry lifecycle and physical UX."""
 
-from craftgym.arena_courses import bridge, parkour
-from craftgym.arena_fall import clutch, mlg
+from craftgym.arena_bridge import bridge
+from craftgym.arena_clutch import clutch
+from craftgym.arena_courses import parkour
+from craftgym.arena_fall import mlg
 from craftgym.arena_model import Arena
+from craftgym.arena_pearl import pearl
 from craftgym.arena_rta import rta
 from craftgym.arena_travel import travel
 from craftgym.courses import Course
@@ -12,6 +15,8 @@ from craftgym.world_ui import result_pad, start_controls
 
 
 def arena(c: Course) -> Arena:
+    if c.family == "TRAVEL" and c.technique == "pearl":
+        return pearl(c)
     return {
         "MLG": mlg,
         "CLUTCH": clutch,
@@ -87,6 +92,16 @@ def generate_arena(pack: Pack, c: Course) -> None:
                     "cg_blocks",
                     "cg_placed",
                     "cg_trident",
+                    "cg_ladder",
+                    "cg_lastuse",
+                    "cg_airplaced",
+                    "cg_vy",
+                    "cg_sneak",
+                    "cg_sneak_prev",
+                    "cg_shift_ticks",
+                    "cg_free_ticks",
+                    "cg_shift_cycles",
+                    "cg_shift_state",
                 )
             ],
             "scoreboard players set #boat cg_const 0",

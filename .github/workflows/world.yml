@@ -35,7 +35,7 @@ jobs:
           curl --fail --location --retry 3 --output server.jar "https://piston-data.mojang.com/v1/objects/${{ matrix.sha1 }}/server.jar"
           echo "${{ matrix.sha1 }}  server.jar" | sha1sum --check
       - run: |
-          PYTHONPATH=src python scripts/build_world.py --server-jar server.jar --version "${{ matrix.minecraft }}" --work build/world-runtime --output "dist/CraftGym-${{ matrix.minecraft }}-v0.2.2.zip" --accept-eula
+          PYTHONPATH=src python scripts/build_world.py --server-jar server.jar --version "${{ matrix.minecraft }}" --work build/world-runtime --output "dist/CraftGym-${{ matrix.minecraft }}-v0.3.0.zip" --accept-eula
       - run: npm ci --prefix integration --ignore-scripts
       - run: node integration/smoke.cjs server.jar build/world-runtime/CraftGym build/smoke-runtime --accept-eula
       - uses: actions/upload-artifact@v4

@@ -1,8 +1,8 @@
 """Stable course IDs and independent training conditions."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-DIFFICULTIES = ("初級 / EASY", "中級 / NORMAL", "上級 / HARD")
+DIFFICULTIES = ("初級", "中級", "上級")
 FAMILIES = ("MLG", "CLUTCH", "PARKOUR", "TRAVEL", "BRIDGE", "RTA")
 COLORS = ("light_blue", "orange", "lime", "cyan", "purple", "red")
 FAMILY_NAMES = ("落下回避", "クラッチ", "アスレチック", "特殊移動", "ブリッジ", "RTA")
@@ -140,4 +140,113 @@ EXTRA = (
     ("MLG", "boat", "ボート着地・低高度", 0, 8),
 )
 
-COURSES = tuple(Course(i, *spec) for i, spec in enumerate(BASE + EXTRA, 1))
+# v0.3: keep IDs stable but do not advertise redundant or speculative exercises.
+# Retired designs can be revisited after there is a meaningful mechanic and a play test.
+RETIRED_IDS = frozenset(
+    {
+        15,
+        19,
+        20,
+        21,
+        26,
+        29,
+        30,
+        31,
+        32,
+        34,
+        35,
+        36,
+        37,
+        46,
+        47,
+        48,
+        49,
+        52,
+        56,
+        57,
+        61,
+        64,
+        65,
+        66,
+        67,
+        70,
+        71,
+        75,
+    }
+)
+REVISED: dict[int, dict[str, str | int]] = {
+    1: {"name": "水バケツ 12マス"},
+    2: {"name": "水バケツ 30マス"},
+    3: {"name": "水バケツ 55マス"},
+    4: {"name": "壁クラッチ 6マス離れ", "value": 20},
+    5: {"name": "壁クラッチ 7マス離れ", "value": 26},
+    6: {"name": "壁クラッチ 8マス離れ", "value": 34},
+    7: {"name": "総合 基礎"},
+    8: {"name": "総合 精密"},
+    9: {"name": "総合 4マス連続"},
+    10: {"technique": "full_shift", "name": "全シフト 12マス", "value": 12},
+    11: {"technique": "half_shift", "name": "半シフト 12マス", "value": 12},
+    12: {"technique": "no_shift", "name": "ノーシフト 12マス", "value": 12},
+    13: {"name": "粉雪バケツ", "level": 1},
+    14: {"name": "ボート着地 30マス", "level": 2},
+    17: {"level": 0},
+    18: {"level": 0},
+    25: {"level": 0},
+    27: {"name": "干草で軽減"},
+    28: {"name": "ベッドで軽減", "level": 0},
+    33: {"name": "ハシゴクラッチ", "value": 26, "level": 2},
+    38: {"name": "4マスジャンプ", "level": 2},
+    39: {"level": 1},
+    40: {"level": 1},
+    44: {"name": "連続頭打ち", "level": 1},
+    45: {"level": 2},
+    50: {"name": "氷の精密ジャンプ", "level": 1},
+    51: {"level": 0},
+    53: {"name": "溶岩ボート"},
+    54: {"name": "風チャージ 溶岩"},
+    55: {"name": "風チャージ 高所", "level": 0},
+    58: {"name": "可変パール 3×3"},
+    63: {"name": "メイス 風バースト"},
+    68: {"name": "斜めブリッジ"},
+    69: {"name": "階段ブリッジ"},
+    74: {"name": "攻撃間隔", "level": 0},
+    76: {"family": "TRAVEL", "technique": "pearl", "name": "可変パール 1×1", "level": 2},
+    77: {"name": "ボート着地 8マス"},
+}
+
+
+def catalogue() -> tuple[Course, ...]:
+    active = []
+    for i, spec in enumerate(BASE + EXTRA, 1):
+        if i in RETIRED_IDS:
+            continue
+        original = Course(i, *spec)
+        changes = REVISED.get(i, {})
+        # Explicit conversion keeps the source definition typed and IDs stable.
+        active.append(
+            replace(
+                original,
+                family=str(changes.get("family", original.family)),
+                technique=str(changes.get("technique", original.technique)),
+                name=str(changes.get("name", original.name)),
+                level=int(changes.get("level", original.level)),
+                value=int(changes.get("value", original.value)),
+            )
+        )
+    return tuple(active)
+
+
+COURSES = catalogue()
+
+
+def menu_courses(family: str) -> tuple[Course, ...]:
+    # Related heights/target sizes belong beside each other in the menu.
+    return tuple(
+        sorted(
+            (c for c in COURSES if c.family == family),
+            key=lambda c: (
+                14 if c.id == 77 else 58 if c.id == 76 else c.id,
+                c.level,
+            ),
+        )
+    )

@@ -15,8 +15,9 @@ import zipfile
 from pathlib import Path
 
 from craftgym.build import build
-from craftgym.courses import COURSES
+from craftgym.courses import COURSES, FAMILIES, menu_courses
 from craftgym.versions import DEFAULT, TARGETS, Target
+from craftgym.world_ui import hall_button, lobby_button
 
 
 def await_line(lines: queue.Queue[str], pattern: str, timeout: float = 120) -> str:
@@ -122,9 +123,16 @@ def generate(jar: Path, work: Path, destination: Path, target: Target = DEFAULT)
         load_regions([(-96, -160, 96, 32)], "CRAFTGYM_HUB_READY")
         send("execute in minecraft:overworld run function craftgym:build/install")
         await_line(lines, "CRAFTGYM_BUILD_DONE")
-        send(
-            "execute in minecraft:overworld if block -13 102 -7 minecraft:command_block run say CRAFTGYM_HUB_OK"
+        menu_positions = [lobby_button(i) for i in range(len(FAMILIES))]
+        menu_positions.extend(
+            hall_button(family, i) for family in FAMILIES for i in range(len(menu_courses(family)))
         )
+        menu_checks = " ".join(
+            f"if block {x} 102 {z} minecraft:command_block "
+            f"if block {x} 102 {z - 1} minecraft:stone_button"
+            for x, z in menu_positions
+        )
+        send(f"execute in minecraft:overworld {menu_checks} run say CRAFTGYM_HUB_OK")
         await_line(lines, "CRAFTGYM_HUB_OK")
         send("execute in minecraft:overworld run forceload remove all")
         # Prebuild all independent arenas in small batches. Verify each result button

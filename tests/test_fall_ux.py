@@ -40,13 +40,13 @@ class FallUXTest(unittest.TestCase):
         starters = [c for c in COURSES if c.family == "CLUTCH" and c.technique == "block"]
         self.assertEqual(len(starters), 3)
         designs = [arena(c) for c in starters]
-        self.assertEqual(len({tuple(a.start.split()[3:]) for a in designs}), 3)
+        self.assertEqual(len({float(a.start.split()[1]) for a in designs}), 3)
         for a in designs:
-            self.assertLessEqual(float(a.start.split()[1]), 115)
+            self.assertGreaterEqual(float(a.start.split()[1]), 121)
             check = "\n".join(a.checks)
             self.assertIn("if block ~-1 ~-0.1 ~ minecraft:deepslate_tiles", check)
-            self.assertIn("if score @s cg_blocks matches 1..", check)
-            self.assertIn("if score @s cg_prevfall matches 1..", check)
+            self.assertIn("if score @s cg_airplaced matches 1..", check)
+            self.assertIn("cg_prevfall matches", "\n".join(a.active))
 
     def test_non_wall_mlg_does_not_require_a_wall(self) -> None:
         for c in COURSES:
