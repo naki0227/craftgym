@@ -103,6 +103,11 @@ def generate_stats(pack: Pack, course: Course) -> None:
         ],
     )
     info = [
+        component("  |  "),
+        score("cg_sec"),
+        component("."),
+        score("cg_dec"),
+        component("s"),
         component("  |  直近 / Recent ", "gray"),
         score("cg_rate"),
         component("%  ("),
@@ -111,6 +116,9 @@ def generate_stats(pack: Pack, course: Course) -> None:
         score("cg_window"),
         component(")  |  連続 "),
         score(streak),
+        component("  |  HP "),
+        score("cg_health"),
+        component("/20"),
     ]
     pack.function(
         f"{k}/feedback",
