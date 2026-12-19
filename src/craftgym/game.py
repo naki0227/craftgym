@@ -178,7 +178,7 @@ def generate_attempts(pack: Pack) -> None:
         ],
     )
     pack.function("game/ready_check", dispatch("ready"))
-    pack.function("game/results", dispatch("feedback"))
+    pack.function("game/results", dispatch("result"))
     pack.function(
         "game/time",
         [

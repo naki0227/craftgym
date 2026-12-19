@@ -2,28 +2,8 @@
 
 from craftgym.arena_model import Arena
 from craftgym.courses import Course
+from craftgym.fall_layout import fall_base, wall_clutch_base
 from craftgym.geometry import Point, box, button, fail, fill, grounded, place, success
-
-
-def fall_base(
-    c: Course, height: int, *, wall: bool = False, offset: int = 0
-) -> tuple[list[str], str, str]:
-    x, z, top = c.x, c.z, 100 + height
-    geometry = [
-        fill(Point(x - 9, 100, z - 12), Point(x + 9, 100, z + 12), "smooth_quartz"),
-        fill(Point(x - 6, 100, z - 6), Point(x + 6, 100, z + 6), "light_gray_concrete"),
-        place(x + offset, top, z, "cyan_concrete"),
-        *button(x + offset + 3, top + 2, z, "退出 / EXIT", "game/lobby", tag="cg_trial_label"),
-    ]
-    if wall:
-        geometry.append(
-            fill(Point(x - 1, 101, z - 5), Point(x - 1, top - 2, z + 6), "deepslate_tiles")
-        )
-    return (
-        geometry,
-        f"{x + offset + 0.5} {top + 1} {z + 0.5} 0 65",
-        "unless block ~ ~-0.1 ~ minecraft:cyan_concrete",
-    )
 
 
 def mounted(entity: str) -> list[str]:
@@ -32,6 +12,25 @@ def mounted(entity: str) -> list[str]:
         "scoreboard players set #mounted cg_const 0",
         f"execute on vehicle if entity @s[type=minecraft:{entity}] run scoreboard players set #mounted cg_const 1",
         success("if score #mounted cg_const matches 1"),
+    ]
+
+
+def boat_landing(c: Course) -> list[str]:
+    # A real stationary boat can have OnGround:0b in Java 1.21.1, and its
+    # passenger's feet can be below the hull. Use the hull's own location,
+    # nearby solid ground, and vertical velocity rather than the rider's feet.
+    target = box(c.x - 8, 100, c.z - 11, 16, 3, 22)
+    vehicle = f"execute on vehicle at @s if entity @s[type=minecraft:boat] if entity {target}"
+    return [
+        "scoreboard players set #mounted cg_const 0",
+        "scoreboard players set #boat_speed cg_const 9999",
+        f"{vehicle} if entity @s[nbt={{OnGround:1b}}] run scoreboard players set #mounted cg_const 1",
+        f"{vehicle} store result score #boat_speed cg_const run data get entity @s Motion[1] 1000",
+        *[
+            f"{vehicle} if score #boat_speed cg_const matches -20..20 if block ~ ~-0.5 ~ minecraft:{block} run scoreboard players set #mounted cg_const 1"
+            for block in ("light_gray_concrete", "smooth_quartz", "cyan_concrete")
+        ],
+        success("if score #mounted cg_const matches 1 if score @s cg_hp matches 195.."),
     ]
 
 
@@ -93,8 +92,8 @@ def mlg(c: Course) -> Arena:
         tip = "壁にハチミツを置き、側面を滑ってから着地"
     elif k == "boat":
         items = ["minecraft:oak_boat"]
-        active = mounted("boat")
-        tip = "足元にボートを置いて落下中に乗る"
+        active = boat_landing(c)
+        tip = "落下中にボートを設置→もう一度右クリックで乗る→地面に着地"
     elif k == "minecart":
         g.extend([place(x, 101, z, "rail"), place(x, 101, z + 1, "rail")])
         items = ["minecraft:minecart"]
@@ -139,12 +138,19 @@ def mlg(c: Course) -> Arena:
         tip = "落下中に滑空を始め、水平に安全着地"
     else:
         raise ValueError(k)
-    # Real health and vehicle/contact checks come before failure on unprotected landing.
+    # Let the server process the final item-use packet and water contact before
+    # declaring a dry landing. Health is still the real impact health; a late
+    # bucket after taking damage cannot turn a water failure into a success.
+    floor = box(x - 9, 100, z - 12, 18, 4, 24)
+    active.extend(
+        [
+            f"execute if entity {floor} if entity @s[nbt={{OnGround:1b}}] if score @s cg_time matches 5.. run scoreboard players add @s cg_checkpoint 1",
+            "execute unless entity @s[nbt={OnGround:1b}] run scoreboard players set @s cg_checkpoint 0",
+        ]
+    )
     checks.extend(
         [
-            fail(
-                f"if entity {box(x - 9, 100, z - 12, 18, 4, 24)} if entity @s[nbt={{OnGround:1b}}] if score @s cg_time matches 5.."
-            ),
+            fail("if score @s cg_checkpoint matches 5.."),
             fail("unless entity " + box(x - 12, 78, z - 15, 24, c.value + 40, 30)),
         ]
     )
@@ -153,27 +159,36 @@ def mlg(c: Course) -> Arena:
 
 def clutch(c: Course) -> Arena:
     k, x, z = c.technique, c.x, c.z
-    h = 18
-    g, start, ready = fall_base(c, h, wall=True, offset=c.value)
+    wall_drop = k in ("block", "chain", "wall", "ladder", "trapdoor", "water_wall")
+    h = 12 if wall_drop else 18
+    if wall_drop:
+        g, start, ready, tip = wall_clutch_base(c)
+    else:
+        g, start, ready = fall_base(c, h, wall=True, offset=c.value)
+        tip = "壁面にブロックを置いて足場に着地"
     items = ["minecraft:orange_concrete 16"]
-    target = box(x - 6, 104, z - 8, 12, 14, 16)
+    target = box(x, 103, z - 5, 0, h, 10)
     checks: list[str] = []
     active: list[str] = []
     entities: list[str] = []
     block = "orange_concrete"
-    tip = "壁面にブロックを置いて足場に着地"
     if k in ("ladder", "water_wall"):
         item, block = ("ladder", "ladder") if k == "ladder" else ("water_bucket", "water")
         items = [f"minecraft:{item}"]
         checks = [
             success(
-                f"if entity {target} if block ~ ~ ~ minecraft:{block} if score @s cg_hp matches 195.."
+                f"if entity {target} if block ~ ~ ~ minecraft:{block} if block ~-1 ~ ~ minecraft:deepslate_tiles if score @s cg_hp matches 195.."
             )
         ]
         tip = "壁へ設置した道具で落下を止める"
     elif k == "trapdoor":
         items, block = ["minecraft:oak_trapdoor 8"], "oak_trapdoor"
-        checks = [grounded(target, "if block ~ ~-0.1 ~ minecraft:oak_trapdoor")]
+        checks = [
+            grounded(
+                target,
+                "if block ~ ~-0.1 ~ minecraft:oak_trapdoor if block ~-1 ~-0.1 ~ minecraft:deepslate_tiles",
+            )
+        ]
         tip = "壁にトラップドアを設置し、その上で止まる"
     elif k in ("pearl", "wind"):
         g.append(fill(Point(x + 7, 107, z - 2), Point(x + 10, 107, z + 2), "emerald_block"))
@@ -212,14 +227,26 @@ def clutch(c: Course) -> Arena:
             )
         checks = [
             grounded(
-                target, "if block ~ ~-0.1 ~ minecraft:orange_concrete if score @s cg_flag matches 1"
+                target,
+                "if block ~ ~-0.1 ~ minecraft:orange_concrete if block ~-1 ~-0.1 ~ minecraft:deepslate_tiles if score @s cg_flag matches 1",
             )
         ]
         ready = "if score @s cg_phase matches -1"  # launch button starts the attempt
         tip = "発射ボタンから矢のノックバックを受け、足場を設置"
     else:
-        requirement = "if score @s cg_blocks matches 3.." if k == "chain" else ""
-        checks = [grounded(target, f"if block ~ ~-0.1 ~ minecraft:{block} {requirement}")]
+        count = 3 if k == "chain" else 1
+        # Preserve the last airborne fall distance; OnGround resets the NBT value.
+        active.append(
+            "execute unless entity @s[nbt={OnGround:1b}] store result score @s cg_prevfall run data get entity @s FallDistance 10"
+        )
+        checks = [
+            grounded(
+                target,
+                f"if block ~ ~-0.1 ~ minecraft:{block} "
+                "if block ~-1 ~-0.1 ~ minecraft:deepslate_tiles "
+                f"if score @s cg_blocks matches {count}.. if score @s cg_prevfall matches 1..",
+            )
+        ]
         if k == "chain":
             tip = "3個以上連続で設置し、最後の足場に着地"
     checks.extend(

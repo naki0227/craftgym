@@ -120,6 +120,8 @@ def generate_stats(pack: Pack, course: Course) -> None:
         score("cg_health"),
         component("/20"),
     ]
+    if course.stay_on_result:
+        info.append(component("  |  地上のボタンで再挑戦", "aqua"))
     pack.function(
         f"{k}/feedback",
         [

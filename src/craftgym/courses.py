@@ -44,6 +44,10 @@ class Course:
         )
 
     @property
+    def stay_on_result(self) -> bool:
+        return self.family in ("MLG", "CLUTCH")
+
+    @property
     def auto_retry(self) -> bool:
         return self.family == "PARKOUR"
 
@@ -132,6 +136,8 @@ EXTRA = (
     ("RTA", "combat", "剣・斧戦闘", 1, 1),
     ("RTA", "barter", "ピグリン交易", 1, 1),
     ("RTA", "pearl", "パール投擲精度", 1, 15),
+    # Preserve existing IDs; a nonlethal-height boat drill lets players isolate the two clicks.
+    ("MLG", "boat", "ボート着地・低高度", 0, 8),
 )
 
 COURSES = tuple(Course(i, *spec) for i, spec in enumerate(BASE + EXTRA, 1))

@@ -116,6 +116,15 @@ def generate_arena(pack: Pack, c: Course) -> None:
         "effect give @s minecraft:instant_health 1 5 true",
         f"function craftgym:{k}/feedback",
     ]
+    # Ordinary fall-drill successes and misses keep the player's position and gear.
+    # Protect the already-recorded attempt from subsequent descent damage only.
+    if c.stay_on_result:
+        ending = [
+            # Do not change game mode: a player must still be able to use or collect
+            # the bucket, inspect the clutch and walk down after the recorded result.
+            "effect give @s minecraft:resistance 1000000 4 true",
+            f"function craftgym:{k}/feedback",
+        ]
     if c.auto_retry:
         ending = [
             f"execute if score @s cg_result matches 0 run function craftgym:{k}/start",
@@ -123,3 +132,12 @@ def generate_arena(pack: Pack, c: Course) -> None:
             *["execute if score @s cg_result matches 1 run " + cmd for cmd in ending],
         ]
     pack.function(f"{k}/finish", ending)
+    result = [f"function craftgym:{k}/feedback"]
+    if c.stay_on_result:
+        # Emergency rescue below the arena only (e.g. after walking off the world).
+        # Normal landing, standing on a clutch, and walking to retry never teleport.
+        result.insert(
+            0,
+            f"execute at @s if entity @s[y=-64,dy=149] run tp @s {x + 17.5} 101 {z - 3.5} 0 0",
+        )
+    pack.function(f"{k}/result", result)

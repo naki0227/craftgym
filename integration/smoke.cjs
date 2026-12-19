@@ -6,6 +6,7 @@ const path = require("node:path");
 const { spawn } = require("node:child_process");
 const mineflayer = require("mineflayer");
 const { Vec3 } = require("vec3");
+const testFall = require("./fall-smoke.cjs");
 
 const [jarArg, worldArg, workArg, acceptance] = process.argv.slice(2);
 assert(jarArg && worldArg && workArg && acceptance === "--accept-eula",
@@ -26,11 +27,11 @@ fs.writeFileSync(path.join(work, "server.properties"), [
 ].join("\n"));
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const wait = async (predicate, timeout = 15000) => {
+const wait = async (predicate, timeout = 15000, pollMs = 50) => {
   const end = Date.now() + timeout;
   while (Date.now() < end) {
     if (predicate()) return;
-    await delay(50);
+    await delay(pollMs);
   }
   throw new Error("Timeout waiting for server/player");
 };
@@ -113,35 +114,7 @@ async function main() {
   });
   await delay(750);
   await score("cg_phase", 0);
-  // Lobby → MLG room → water drill using physical buttons only.
-  await choose(-13, -8, -80, -78, 192, 64);
-  await delay(600);
-  await score("cg_time", 0);
-  await score("cg_c01_n", 0);
-  await teleport(193.5, 113, 64.5); // step off the one-block launch, no water
-  await wait(() => bot.entity.position.x > 204);
-  await score("cg_phase", 2);
-  await score("cg_c01_n", 1);
-  await score("cg_c01_wins", 0);
-  await delay(1000);
-  await score("cg_phase", 2); // no unsolicited retry
-  await click(205, 68);
-  await atStage(192, 64);
-  await score("cg_time", 0);
-  // Controlled bucket fixture: actual fall into a water source, not a human bucket placement.
-  await command("setblock 193 101 64 minecraft:water", "Changed the block");
-  await teleport(193.5, 113, 64.5);
-  await wait(() => bot.entity.position.x > 204);
-  await score("cg_c01_n", 2);
-  await score("cg_c01_wins", 1);
-  await exit(192, 64);
-  // Clutch fixture: land on an orange block beside the wall.
-  await choose(0, -8, -16, -78, 384, 64);
-  await command("setblock 384 112 65 minecraft:orange_concrete", "Changed the block");
-  await teleport(384.5, 119, 65.5);
-  await wait(() => bot.entity.position.x > 396);
-  await score("cg_c04_wins", 1);
-  await exit(384, 64);
+  await testFall({ bot, delay, wait, command, score, teleport, choose, click, atStage, exit });
   // Parkour: timer waits for actual stone pressure plate, fall automatically retries.
   await choose(13, -8, 48, -78, 576, 64);
   await score("cg_time", 0);
@@ -166,8 +139,10 @@ async function main() {
   // Re-open the copied world and check the saved scoreboard, not the release archive.
   launch();
   await wait(() => log.includes("Done ("), 60000);
-  await score("cg_c01_wins", 1);
+  await score("cg_c01_wins", 2);
   await score("cg_c04_wins", 1);
+  await score("cg_c14_wins", 1);
+  await score("cg_c77_wins", 1);
   await score("cg_c07_wins", 1);
   console.log("SMOKE_DONE");
 }
