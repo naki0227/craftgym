@@ -18,6 +18,7 @@ jobs:
       - run: ruff check .
       - run: mypy src scripts
       - run: node --check integration/smoke.cjs
+      - run: node --check integration/fall-smoke.cjs
       - run: PYTHONPATH=src python -m unittest discover -s tests -v
       - run: PYTHONPATH=src python -m craftgym.build --version ${{ matrix.minecraft }} --output build/craftgym
       - uses: actions/upload-artifact@v4
