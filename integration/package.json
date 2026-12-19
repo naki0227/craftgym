@@ -1,0 +1,9 @@
+{
+  "name": "craftgym-integration",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Optional local-only Minecraft player smoke test",
+  "dependencies": {
+    "mineflayer": "4.39.1"
+  }
+}
