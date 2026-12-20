@@ -35,8 +35,12 @@ jobs:
           curl --fail --location --retry 3 --output server.jar "https://piston-data.mojang.com/v1/objects/${{ matrix.sha1 }}/server.jar"
           echo "${{ matrix.sha1 }}  server.jar" | sha1sum --check
       - run: |
-          PYTHONPATH=src python scripts/build_world.py --server-jar server.jar --version "${{ matrix.minecraft }}" --work build/world-runtime --output "dist/CraftGym-${{ matrix.minecraft }}-v0.4.0.zip" --accept-eula
+          PYTHONPATH=src python scripts/build_world.py --server-jar server.jar --version "${{ matrix.minecraft }}" --work build/world-runtime --output "dist/CraftGym-${{ matrix.minecraft }}-v0.4.2.zip" --accept-eula
       - run: npm ci --prefix integration --ignore-scripts
+      - name: Verify adventure restrictions and burning retries
+        run: CRAFTGYM_PROTECTION_ONLY=1 node integration/smoke.cjs server.jar build/world-runtime/CraftGym build/protection-runtime --accept-eula
+      - name: Verify compact HUD, buttons and retrial
+        run: CRAFTGYM_UI_ONLY=1 node integration/smoke.cjs server.jar build/world-runtime/CraftGym build/ui-runtime --accept-eula
       - run: node integration/smoke.cjs server.jar build/world-runtime/CraftGym build/smoke-runtime --accept-eula
       - name: Check every course's physical controls
         run: CRAFTGYM_NAV_ONLY=1 node integration/smoke.cjs server.jar build/world-runtime/CraftGym build/nav-runtime --accept-eula
