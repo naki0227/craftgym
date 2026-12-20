@@ -66,4 +66,4 @@ def clutch(c: Course) -> Arena:
         ]
     )
     tip = f"高さ{design.height}・空白{design.gap}。ダッシュジャンプで壁へ。{design.minimum_fall}マス以上落下してから{target}。"
-    return Arena(geometry, start, items, checks, "survival", tip, READY, active=active)
+    return Arena(geometry, start, items, checks, "adventure", tip, READY, active=active)

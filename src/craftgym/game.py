@@ -1,7 +1,6 @@
 """Shared physical-UI state machine: select → load → ready → active → result."""
 
-from craftgym.arenas import arena, generate_arena
-from craftgym.course_guides import guide
+from craftgym.arenas import generate_arena
 from craftgym.courses import COURSES, FAMILIES
 from craftgym.pack import Pack, action, component, score, tell
 from craftgym.stats import HISTORY_MOD, generate_stats, init_commands
@@ -20,6 +19,7 @@ DUMMY = (
     "cg_phase",
     "cg_time",
     "cg_cd",
+    "cg_fire",
     "cg_result",
     "cg_window",
     "cg_rate",
@@ -81,7 +81,7 @@ def dispatch(name: str, selection: str = "cg_sel") -> list[str]:
 def generate_setup(pack: Pack) -> None:
     pack.function(
         "load",
-        ["execute unless data storage craftgym:state {schema:4} run function craftgym:setup"],
+        ["execute unless data storage craftgym:state {schema:5} run function craftgym:setup"],
     )
     constants = {
         "two": 2,
@@ -98,7 +98,7 @@ def generate_setup(pack: Pack) -> None:
     setup.extend(f"scoreboard players set #{k} cg_const {v}" for k, v in constants.items())
     for c in COURSES:
         setup.extend(init_commands(c))
-    setup.append("data modify storage craftgym:state schema set value 4")
+    setup.append("data modify storage craftgym:state schema set value 5")
     pack.function("setup", setup)
 
 
@@ -108,6 +108,7 @@ def generate_navigation(pack: Pack) -> None:
         "clear @s",
         "effect clear @s",
         "effect give @s minecraft:instant_health 1 5 true",
+        "effect give @s minecraft:fire_resistance 30 0 true",
         "forceload remove all",
         "gamemode adventure @s",
         "spawnpoint @s 0 101 0",
@@ -117,7 +118,7 @@ def generate_navigation(pack: Pack) -> None:
         [
             *reset,
             f"tp @s 0.5 101 {LOBBY_SPAWN_Z} 0 0",
-            action(component("種目のボタンを押す / Select a room", "aqua")),
+            action(component("種目を選択", "aqua")),
         ],
     )
     pack.function(
@@ -145,11 +146,7 @@ def generate_navigation(pack: Pack) -> None:
                 "forceload remove all",
                 f"forceload add {c.x - 24} {c.z - 30} {c.x + 24} {c.z + 30}",
                 "scoreboard players set @s cg_phase 3",
-                action(component("コースを準備中 / Loading drill", "aqua")),
-                tell(component(c.title, "aqua", bold=True)),
-                tell(component("使う場面: ", "aqua"), component(guide(c).situation)),
-                tell(component("操作: ", "aqua"), component(guide(c).input)),
-                tell(component("クリア条件: ", "green"), component(arena(c).tip)),
+                action(component("コースを準備中", "aqua")),
             ],
         )
         conditions = " ".join(
@@ -203,7 +200,7 @@ def generate_attempts(pack: Pack) -> None:
         [
             "scoreboard players set @s cg_time 0",
             "scoreboard players set @s cg_phase 1",
-            action(component("START", "green", bold=True)),
+            action(component("開始", "green", bold=True)),
         ],
     )
     for name, value in (("success", 1), ("fail", 0)):
@@ -217,6 +214,7 @@ def generate_attempts(pack: Pack) -> None:
         )
     pack.function("game/check", dispatch("tick"))
     pack.function("game/warmup", dispatch("warmup"))
+    pack.function("game/recover", dispatch("recover"))
     pack.function(
         "game/ready",
         [
@@ -250,7 +248,7 @@ def generate_attempts(pack: Pack) -> None:
             "scoreboard players set @s cg_deaths 0",
             "execute if score @s cg_phase matches 1 run "
             + action(
-                component("TIME  ", "aqua"),
+                component("経過 ", "aqua"),
                 score("cg_sec"),
                 component("."),
                 score("cg_dec"),
@@ -274,6 +272,7 @@ def generate_attempts(pack: Pack) -> None:
             "scoreboard players set @s cg_exit_use 0",
             *[f"scoreboard players set @s {o} 0" for o in TRIGGERS if o != "cg_pick"],
             "execute if score @s cg_phase matches 0 at @s if entity @s[y=-64,dy=149] run function craftgym:game/lobby",
+            "execute if score @s cg_phase matches 5 run function craftgym:game/recover",
             "execute if score @s cg_phase matches 3 run function craftgym:game/warmup",
             "execute if score @s cg_phase matches 4 at @s run function craftgym:game/ready",
             "execute if score @s cg_phase matches 1 at @s run function craftgym:game/active",
@@ -298,7 +297,7 @@ def generate_game(pack: Pack) -> None:
     pack.function(
         "build/install",
         [
-            "kill @e[type=minecraft:text_display,tag=cg_static]",
+            "kill @e[tag=cg_static]",
             *lobby(),
             *halls(),
             "setworldspawn 0 101 0",
@@ -313,6 +312,7 @@ def generate_game(pack: Pack) -> None:
             "gamerule fallDamage true",
             "gamerule keepInventory true",
             "gamerule doTileDrops false",
+            "gamerule doFireTick false",
             "gamerule mobGriefing false",
             "gamerule commandBlockOutput false",
             "gamerule sendCommandFeedback false",

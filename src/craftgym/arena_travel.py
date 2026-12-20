@@ -153,9 +153,7 @@ def travel(c: Course) -> Arena:
         items = ["minecraft:firework_rocket 8"]
         g = [
             place(x, 121, z - 22, "cyan_concrete"),
-            *button(
-                x + 3, 123, z - 22, "退出 / EXIT", "game/lobby", facing="west", tag="cg_trial_label"
-            ),
+            *button(x + 3, 123, z - 22, "退出", "game/lobby", facing="west", tag="cg_trial_label"),
         ]
         # Two distinct openings; passing both is required, not only reaching end.
         for dz, yy in ((-8, 115), (6, 109)):
@@ -175,9 +173,7 @@ def travel(c: Course) -> Arena:
     elif k == "wind_burst":
         g = [
             place(x, 117, z - 5, "cyan_concrete"),
-            *button(
-                x + 3, 119, z - 5, "退出 / EXIT", "game/lobby", facing="west", tag="cg_trial_label"
-            ),
+            *button(x + 3, 119, z - 5, "退出", "game/lobby", facing="west", tag="cg_trial_label"),
             pad(x, z - 5, 3, 14),
         ]
         start = f"{x + 0.5} 118 {z - 4.5} 0 55"
@@ -198,4 +194,4 @@ def travel(c: Course) -> Arena:
     else:
         raise ValueError(k)
     checks.append(fail("unless entity " + box(x - 12, 90, z - 27, 24, 55, 54)))
-    return Arena(g, start, items, checks, "survival", tip, ready, entities, active, setup=setup)
+    return Arena(g, start, items, checks, "adventure", tip, ready, entities, active, setup=setup)

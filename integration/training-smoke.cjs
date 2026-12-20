@@ -66,7 +66,7 @@ async function testClutches(ctx) {
   await score("cg_c04_n", 1);
   await score("cg_c04_wins", 0);
   assert(bot.entity.position.x < 396, "Failed clutch should not teleport");
-  await click(387, 66);
+  await click(391, 66, 102);
   await atStage(384, 64);
 
   // Pre-placed wall block is not a clutch, even if the player lands on it.
@@ -78,7 +78,7 @@ async function testClutches(ctx) {
   await score("cg_airplaced", 0);
   await score("cg_c04_wins", 0);
   await score("cg_c04_n", 2);
-  await click(387, 66);
+  await click(391, 66, 102);
   await atStage(384, 64);
   await command("execute if block 384 114 64 minecraft:air run say CLUTCH_RESET_OK", "CLUTCH_RESET_OK");
   await clutchRun(ctx, 4, 6, 3);

@@ -7,6 +7,8 @@ const { spawn } = require("node:child_process");
 const mineflayer = require("mineflayer");
 const { Vec3 } = require("vec3");
 const testFall = require("./fall-smoke.cjs");
+const testProtection = require("./protection-smoke.cjs");
+const testUI = require("./ui-smoke.cjs");
 const testMechanics = require("./mechanics-smoke.cjs");
 const testRoutes = require("./route-smoke.cjs");
 const { controls, press, select, verifyCatalogue } = require("./navigation-smoke.cjs");
@@ -77,7 +79,7 @@ async function teleport(x, y, z) {
 }
 async function click(x, z, y = 102) {
   // Teleport only to the approach point, then use the physical button as a normal player.
-  await teleport(x + 0.5, y - 1, z - 1.5);
+  await teleport(x + 0.5, Math.max(101, y - 1), z - 1.5);
   await delay(400);
   const block = bot.blockAt(new Vec3(x, y, z));
   assert(block && block.name === "stone_button", "Missing physical button: " + [x, y, z]);
@@ -106,7 +108,7 @@ async function exit(x, z) {
     await bot.equip(item, "hand");
     bot.activateItem();
   } else {
-    await press(bot, {fn:"game/lobby", facing:"east", pos:new Vec3(x + 14, 102, z - 3)});
+    await press(bot, {fn:"game/lobby", facing:"east", pos:new Vec3(x + 14, 101, z - 3)});
   }
   await wait(() => Math.abs(bot.entity.position.x) < 2 && Math.abs(bot.entity.position.z - 0.5) < 2);
   await score("cg_phase", 0);
@@ -176,11 +178,13 @@ async function main() {
   await delay(750);
   await score("cg_phase", 0);
   const ctx = { bot, delay, wait, command, score, teleport, choose, click, atStage, exit, send, getScore, arenaControls };
+  if (process.env.CRAFTGYM_PROTECTION_ONLY === "1") { await testProtection(ctx); return; }
+  if (process.env.CRAFTGYM_UI_ONLY === "1") { await testUI(ctx); return; }
   if (process.env.CRAFTGYM_NAV_ONLY === "1") {
     await verifyCatalogue(ctx, menu, [
       ["mlg", ["c01","c02","c03","c13","c77","c14","c16","c17","c18","c22","c23","c24","c25","c27","c28"]],
       ["clutch", ["c04","c05","c06","c33"]],
-      ["parkour", ["c07","c08","c09","c38","c39","c40","c41","c42","c43","c44","c45","c50","c51"]],
+      ["parkour", ["c07","c08","c09","c38","c39","c41","c42","c43","c44","c45","c50","c51","c78","c79"]],
       ["travel", ["c53","c54","c55","c58","c76","c59","c60","c62","c63"]],
       ["bridge", ["c10","c11","c12","c68","c69"]],
       ["rta", ["c72","c73","c74"]],

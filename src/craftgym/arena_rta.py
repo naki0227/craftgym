@@ -111,7 +111,7 @@ def rta(c: Course) -> Arena:
         f"{x + 0.5} 101 {z - 22.5} 0 0",
         items,
         checks,
-        "survival",
+        "survival" if k in ("portal", "craft") else "adventure",
         tip,
         ready_plate(x, z - 20),
         entities,

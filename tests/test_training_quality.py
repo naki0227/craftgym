@@ -94,20 +94,24 @@ class TrainingQualityTest(unittest.TestCase):
                 self.assertIn(g.source, SOURCES)
                 self.assertTrue(arena(c).tip)
 
-    def test_neo_left_and_right_follow_actual_player_direction(self) -> None:
-        for identifier, blocked_side in [(39, -1), (40, 1)]:
+    def test_neo_is_symmetric_and_has_distinct_collision_materials(self) -> None:
+        for identifier, material in ((39, "deepslate_tiles"), (78, "chest"), (79, "iron_bars")):
             c = course(identifier)
-            self.assertIn(
-                f"fill {c.x + blocked_side} 100 {c.z - 12} {c.x + blocked_side} 104 {c.z - 12} minecraft:deepslate_tiles",
-                arena(c).geometry,
-            )
+            g = arena(c).geometry
+            obstacle = f"fill {c.x} 100 {c.z - 12} {c.x} 104 {c.z - 12} minecraft:{material}"
+            self.assertTrue(any(line.startswith(obstacle) for line in g))
+            for side in (-1, 1):
+                self.assertFalse(
+                    any(line.startswith(f"fill {c.x + side} 100 {c.z - 12}") for line in g)
+                )
+        self.assertNotIn(40, {c.id for c in COURSES})
 
-    def test_bridge_routes_require_ordered_progress(self) -> None:
+    def test_bridge_routes_are_free_and_timed(self) -> None:
         for identifier in (68, 69):
             a = arena(course(identifier))
-            self.assertIn("cg_checkpoint matches 2", "\n".join(a.checks))
-            self.assertIn("cg_checkpoint matches 1", "\n".join(a.active))
-            self.assertIn("minecraft:white_concrete", "\n".join(a.active))
+            self.assertNotIn("cg_checkpoint", "\n".join(a.checks + a.active))
+            self.assertIn("cg_placed matches 1..", "\n".join(a.checks))
+            self.assertIn("stone_pressure_plate[powered=true]", "\n".join(a.checks))
 
     def test_vehicle_and_wind_burst_require_actual_intermediate_actions(self) -> None:
         a = arena(course(59))

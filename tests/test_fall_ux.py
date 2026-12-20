@@ -21,10 +21,10 @@ class FallUXTest(unittest.TestCase):
                 with self.subTest(course=course.key):
                     finish = (functions / course.key / "finish.mcfunction").read_text()
                     self.assertNotIn("tp @s", finish)
-                    self.assertNotIn("clear @s", finish)
-                    self.assertNotIn("gamemode ", finish)
+                    self.assertIn("clear @s", finish)
+                    self.assertIn("gamemode adventure @s", finish)
                     self.assertIn("minecraft:resistance", finish)
-                    start = (functions / course.key / "start.mcfunction").read_text()
+                    start = (functions / course.key / "start_now.mcfunction").read_text()
                     self.assertIn("effect clear @s", start)
                     geometry = (functions / course.key / "build.mcfunction").read_text()
                     self.assertIn(
@@ -32,7 +32,7 @@ class FallUXTest(unittest.TestCase):
                         geometry,
                     )
                     self.assertIn(
-                        f"setblock {course.x + 3} 102 {course.z + 2} minecraft:stone_button",
+                        f"setblock {course.x + 7} 102 {course.z + 2} minecraft:stone_button",
                         geometry,
                     )
 
@@ -72,6 +72,6 @@ class FallUXTest(unittest.TestCase):
             self.assertIn("if entity @s[nbt={OnGround:1b}]", active)
             self.assertIn("Motion[1] 1000", active)
             self.assertIn("if score #boat_speed cg_const matches -20..20", active)
-            self.assertIn("if block ~ ~-0.5 ~ minecraft:light_gray_concrete", active)
+            self.assertIn("if block ~ ~-0.5 ~ minecraft:gold_block", active)
             self.assertIn("if score @s cg_hp matches 195..", active)
             self.assertIn("craftgym:game/success", active)

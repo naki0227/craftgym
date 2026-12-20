@@ -26,7 +26,14 @@ class Control:
 
     def commands(self) -> list[str]:
         return button(
-            self.x, 102, self.z, self.title, self.function, facing=self.facing, label_scale=0.82
+            self.x,
+            101,
+            self.z,
+            self.title,
+            self.function,
+            facing=self.facing,
+            label_scale=0.82,
+            floor_mount=True,
         )
 
 
@@ -48,7 +55,8 @@ def course_hall(c: Course) -> str:
 
 
 def shell(x: int, z: int, hx: int, hz: int, color: str) -> list[str]:
-    return [
+    """Open-air training pavilion. The interior and west entrance stay walkable."""
+    g = [
         fill(Point(x - hx, 98, z - hz), Point(x + hx, 99, z + hz), "deepslate_tiles"),
         fill(Point(x - hx, 100, z - hz), Point(x + hx, 100, z + hz), f"{color}_concrete"),
         fill(
@@ -56,6 +64,23 @@ def shell(x: int, z: int, hx: int, hz: int, color: str) -> list[str]:
         ),
         place(x, 100, z, "sea_lantern"),
     ]
+    # Actual framing at the perimeter only, no additional geometry in the drill.
+    for px in (x - hx, x + hx):
+        for pz in (z - hz, z + hz):
+            g += [
+                fill(Point(px, 101, pz), Point(px, 106, pz), "polished_deepslate"),
+                place(px, 104, pz, f"{color}_concrete"),
+                place(px, 105, pz, "sea_lantern"),
+            ]
+    for px in (x - hx, x + hx):
+        g.append(fill(Point(px, 106, z - hz), Point(px, 106, z + hz), "deepslate_tiles"))
+    for pz in (z - hz, z + hz):
+        g.append(fill(Point(x - hx, 106, pz), Point(x + hx, 106, pz), "deepslate_tiles"))
+        # Narrow roof trim provides a visual frame and light without enclosing the room.
+        g.append(
+            fill(Point(x - hx + 1, 107, pz), Point(x + hx - 1, 107, pz), f"{color}_stained_glass")
+        )
+    return g
 
 
 def slot(x: int, z: int, i: int, title: str, function: str) -> Control:
@@ -132,12 +157,11 @@ def halls() -> list[str]:
     return commands
 
 
-def result_pad(c: Course, tip: str) -> list[str]:
+def result_pad(c: Course) -> list[str]:
     x, z = c.x + 17, c.z - 3
     g = [
         *shell(x, z, 5, 5, "cyan"),
         label(x + 0.5, 105, z + 2.5, c.title, "aqua", scale=1.0, tag="cg_course_label"),
-        label(x + 0.5, 104.2, z + 2.5, tip, scale=0.6, tag="cg_course_label"),
     ]
     for dx, title, function in (
         (-3, "もう一回", "game/retry"),
@@ -145,9 +169,29 @@ def result_pad(c: Course, tip: str) -> list[str]:
         (3, "成績", "game/stats"),
     ):
         g.extend(
-            button(x + dx, 102, z + 3, title, function, tag="cg_course_label", label_scale=0.9)
+            button(
+                x + dx,
+                101,
+                z + 3,
+                title,
+                function,
+                tag="cg_course_label",
+                label_scale=0.9,
+                floor_mount=True,
+            )
         )
-    g.extend(button(x - 4, 102, z, "ロビー", "game/lobby", facing="east", tag="cg_course_label"))
+    g.extend(
+        button(
+            x - 4,
+            101,
+            z,
+            "ロビー",
+            "game/lobby",
+            facing="east",
+            tag="cg_course_label",
+            floor_mount=True,
+        )
+    )
     return g
 
 

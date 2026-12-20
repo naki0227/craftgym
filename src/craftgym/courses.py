@@ -138,6 +138,8 @@ EXTRA = (
     ("RTA", "pearl", "パール投擲精度", 1, 15),
     # Preserve existing IDs; a nonlethal-height boat drill lets players isolate the two clicks.
     ("MLG", "boat", "ボート着地・低高度", 0, 8),
+    ("PARKOUR", "neo_chest", "チェストネオ", 0, 1),
+    ("PARKOUR", "neo_bars", "鉄格子ネオ", 0, 1),
 )
 
 # v0.3: keep IDs stable but do not advertise redundant or speculative exercises.
@@ -157,6 +159,7 @@ RETIRED_IDS = frozenset(
         35,
         36,
         37,
+        40,
         46,
         47,
         48,
@@ -196,7 +199,7 @@ REVISED: dict[int, dict[str, str | int]] = {
     28: {"name": "ベッドで軽減", "level": 0},
     33: {"name": "ハシゴクラッチ", "value": 26, "level": 2},
     38: {"name": "4マス単発", "level": 1},
-    39: {"level": 1},
+    39: {"level": 1, "technique": "neo_single", "name": "シングルネオ"},
     40: {"level": 1},
     44: {"name": "連続頭打ち", "level": 1},
     45: {"level": 2},

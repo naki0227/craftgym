@@ -56,22 +56,14 @@ def bridge(c: Course) -> Arena:
         criteria += " " + form
         active = shift_measurement(c, finish_z)
     else:
-        # Ordered midpoints force progress in the actual requested direction,
-        # rather than flat bridging followed by a late sideways turn/pillar.
-        if k == "diagonal":
-            first = box(x + 1, 101, z - 14, 3, 1, 4)
-            second = box(x + 3, 101, z - 9, 3, 1, 3)
-            tip = "斜め前方へ橋を架ける。途中2地点を通り、対岸へ。"
-        else:
-            first = box(x - 4, 102, z - 14, 8, 0, 4)
-            second = box(x - 4, 103, z - 9, 8, 1, 3)
-            tip = "橋を架けながら4マス上昇。途中2段を通り、対岸へ。"
-        on_bridge = "if entity @s[nbt={OnGround:1b}] if block ~ ~-0.1 ~ minecraft:white_concrete"
-        active = [
-            f"execute if score @s cg_checkpoint matches 0 if entity {first} {on_bridge} run scoreboard players set @s cg_checkpoint 1",
-            f"execute if score @s cg_checkpoint matches 1 if entity {second} {on_bridge} run scoreboard players set @s cg_checkpoint 2",
-        ]
-        criteria += " if score @s cg_checkpoint matches 2"
+        criteria = "if score @s cg_placed matches 1.."
+        # The destination geometry defines the challenge. No opaque midpoint
+        # checkpoints: any bridge route that reaches it with enough blocks is valid.
+        tip = (
+            "斜めの緑の足場へ橋を架ける。ルートは自由、タイムを短縮しよう。"
+            if k == "diagonal"
+            else "4マス上の対岸へ橋を架ける。ジャンプして足元に置き、段を上げる。ルートは自由。"
+        )
     finish = plate_condition(finish_x, finish_y + 1, finish_z + 2)
     return Arena(
         g,
@@ -84,7 +76,7 @@ def bridge(c: Course) -> Arena:
             fail(finish),
             fail("unless entity " + box(x - 11, 90, z - 27, 22, 35, 54)),
         ],
-        "survival",
+        "adventure",
         tip,
         ready_plate(x, z - 20),
         active=active,

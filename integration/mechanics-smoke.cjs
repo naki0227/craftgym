@@ -15,14 +15,14 @@ async function fallingPlacement(ctx, id, height, item, use, threshold) {
   const stack = bot.inventory.items().find(i => i.name === item);
   assert(stack, "Missing " + item);
   await bot.equip(stack, "hand");
-  await teleport(x + 1.5, 101 + height, z + 0.5);
+  await teleport(x + 1.5, 102 + height, z + 0.5);
   await wait(() => Math.abs(bot.entity.position.x - (x+1.5)) < 0.2, 5000, 5);
-  await bot.lookAt(new Vec3(x + 1.5, 100.99, z + 0.5), true);
+  await bot.lookAt(new Vec3(x + 1.5, 101.99, z + 0.5), true);
   await wait(() => bot.entity.position.y <= threshold, 5000, 5);
   if (use === "item") {
     bot.activateItem();
   } else {
-    const floor = bot.blockAt(new Vec3(x+1,100,z));
+    const floor = bot.blockAt(new Vec3(x+1,101,z));
     assert(floor, "Missing landing floor");
     await bot.activateBlock(floor, new Vec3(0,1,0), new Vec3(0.5,1,0.5));
   }
@@ -49,7 +49,7 @@ async function testMechanics(ctx) {
     await choose("mlg", key(id),x,z);
     let passed=false;
     for (let attempt=0; attempt<4 && !passed; attempt++) {
-      const limit = threshold + [0,0.4,-0.35,0.8][attempt];
+      const limit = threshold + 1 + [0,0.4,-0.35,0.8][attempt];
       await fallingPlacement(ctx,id,height,item,use,limit);
       const phase = await getScore("cg_phase");
       const wins = await getScore("cg_"+key(id)+"_wins");

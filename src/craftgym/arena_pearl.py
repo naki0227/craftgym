@@ -51,7 +51,7 @@ def pearl(c: Course) -> Arena:
         f"{x + 0.5} 101 {z - 22.5} 0 0",
         ["minecraft:ender_pearl"],
         checks,
-        "survival",
+        "adventure",
         f"毎回違う距離・高さの緑の{half * 2 + 1}×{half * 2 + 1}足場へ1投で着地。",
         ready_plate(x, z - 20),
         active=active,

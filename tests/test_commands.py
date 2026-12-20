@@ -36,7 +36,7 @@ class CommandTest(unittest.TestCase):
             root = output / "data/craftgym/function"
             for course in COURSES:
                 target = root / course.key
-                start = (target / "start.mcfunction").read_text()
+                start = (target / "start_now.mcfunction").read_text()
                 self.assertIn("scoreboard players set @s cg_time 0", start)
                 self.assertIn("scoreboard players set @s cg_phase 4", start)
                 record = (target / "record.mcfunction").read_text()

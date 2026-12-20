@@ -27,25 +27,17 @@ def parkour(c: Course) -> Arena:
         g.append(pad(x, cursor, 0, 5))
         cursor += 5
         for i in range(count):
-            g.append(
-                fill(Point(x, 100, cursor), Point(x, 104, cursor + length - 1), "deepslate_tiles")
-            )
-            # Block the opposite side for explicit left/right variants, never the intended side.
-            if k in ("neo_l", "neo_r"):
-                # Facing +Z (south), the player's left is +X.
-                blocked = x + (-1 if k == "neo_l" else 1)
-                g.append(
-                    fill(
-                        Point(blocked, 100, cursor),
-                        Point(blocked, 104, cursor + length - 1),
-                        "deepslate_tiles",
-                    )
-                )
+            obstacle = {
+                "neo_chest": "chest[facing=north,type=single]",
+                "neo_bars": "iron_bars",
+            }.get(k, "deepslate_tiles")
+            g.append(fill(Point(x, 100, cursor), Point(x, 104, cursor + length - 1), obstacle))
+            # Symmetric takeoff and landing: either side is allowed.
             cursor += length
             g.append(pad(x, cursor, 0, 2 if i < count - 1 else 5))
             cursor += 2 if i < count - 1 else 5
         finish_z = cursor - 2
-        tip = "壁の横を回り込む。壁の上や外周を踏まない"
+        tip = "左右どちらからでも障害物の横を回り込み、反対側の足場へ着地する。"
     elif k == "head":
         # Match the first gap to the others, and enter the low ceiling before takeoff.
         # Otherwise the ceiling's front face blocks forward motion in the first jump.

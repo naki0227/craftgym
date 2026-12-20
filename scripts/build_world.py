@@ -124,8 +124,9 @@ def generate(jar: Path, work: Path, destination: Path, target: Target = DEFAULT)
         send("execute in minecraft:overworld run function craftgym:build/install")
         await_line(lines, "CRAFTGYM_BUILD_DONE")
         menu_checks = " ".join(
-            f"if block {control.x} 102 {control.z} minecraft:command_block "
-            f"if block {control.target[0]} 102 {control.target[1]} minecraft:stone_button[face=wall,facing={control.facing}]"
+            f"if block {control.x} 100 {control.z} minecraft:command_block "
+            f"if block {control.x} 101 {control.z} minecraft:polished_deepslate "
+            f"if block {control.target[0]} 101 {control.target[1]} minecraft:stone_button[face=wall,facing={control.facing}]"
             for control in menu_controls()
         )
         send(f"execute in minecraft:overworld {menu_checks} run say CRAFTGYM_HUB_OK")
@@ -142,8 +143,9 @@ def generate(jar: Path, work: Path, destination: Path, target: Target = DEFAULT)
                 send(f"execute in minecraft:overworld run function craftgym:{c.key}/build")
             checks = " ".join(
                 f"if block {c.x} 74 {c.z} minecraft:gray_concrete "
-                f"if block {c.x + 14} 102 {c.z} minecraft:command_block "
-                f"if block {c.x + 14} 102 {c.z - 1} minecraft:stone_button"
+                f"if block {c.x + 14} 100 {c.z} minecraft:command_block "
+                f"if block {c.x + 14} 101 {c.z} minecraft:polished_deepslate "
+                f"if block {c.x + 14} 101 {c.z - 1} minecraft:stone_button"
                 for c in batch
             )
             marker = f"CRAFTGYM_GEOMETRY_{start}_OK"

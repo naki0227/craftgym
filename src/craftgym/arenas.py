@@ -8,10 +8,12 @@ from craftgym.arena_model import Arena
 from craftgym.arena_pearl import pearl
 from craftgym.arena_rta import rta
 from craftgym.arena_travel import travel
-from craftgym.course_guides import guide
 from craftgym.courses import Course
 from craftgym.geometry import Point, box, clear_volume, fail, fill
+from craftgym.guidebook import book, lectern
 from craftgym.pack import Pack, action, component
+from craftgym.practice_items import practice_item
+from craftgym.recovery import generate_recovery, recovery_cell
 from craftgym.world_ui import result_pad, start_controls
 
 
@@ -31,7 +33,7 @@ def arena(c: Course) -> Arena:
 def generate_arena(pack: Pack, c: Course) -> None:
     a, k, x, z = arena(c), c.key, c.x, c.z
     # Geometry is prebuilt for distribution; only the active stage is force-loaded.
-    trial_geometry = [*a.geometry, *start_controls(c, a.tip, a.start)]
+    trial_geometry = [*a.geometry, *start_controls(c, c.title, a.start)]
     clean_entities = [
         f"kill @e[tag=cg_trial,x={x - 12},y=75,z={z - 27},dx=24,dy=100,dz=54]",
         f"kill @e[tag=cg_trial_label,x={x - 12},y=75,z={z - 27},dx=24,dy=100,dz=54]",
@@ -53,7 +55,7 @@ def generate_arena(pack: Pack, c: Course) -> None:
     # are outside x±12 and stay available; immutable parkour geometry is not cleared.
     reset = [
         *clean_entities,
-        *(clear_volume(x, z, 77, 170, radius=10, depth=25) if a.clear_area else []),
+        *(clear_volume(x, z, 77, 170, radius=11, depth=27) if a.clear_area else []),
         *trial_geometry,
     ]
     pack.function(
@@ -61,11 +63,19 @@ def generate_arena(pack: Pack, c: Course) -> None:
         [
             *trial_geometry,
             fill(Point(x - 11, 74, z - 27), Point(x + 11, 74, z + 27), "gray_concrete"),
-            *result_pad(c, a.tip),
+            *result_pad(c),
+            lectern(c, a.tip),
+            *recovery_cell(c),
         ],
     )
+    ready_text = (
+        "感圧板で開始 | 7番 ガイド"
+        if "stone_pressure_plate" in a.ready
+        else "準備完了 | 7番 ガイド"
+    )
+    generate_recovery(pack, c)
     pack.function(
-        f"{k}/start",
+        f"{k}/start_now",
         [
             "gamemode spectator @s",
             f"tp @s {x + 17.5} 102 {z - 3.5}",
@@ -78,12 +88,14 @@ def generate_arena(pack: Pack, c: Course) -> None:
             "effect give @s minecraft:instant_health 1 5 true",
             "effect give @s minecraft:saturation 1 5 true",
             f"tp @s {a.start}",
-            *[f"give @s {item}" for item in a.items],
+            f"item replace entity @s hotbar.6 with {book(c, a.tip)}",
+            *[f"give @s {practice_item(c, item)}" for item in a.items],
             *a.setup,
             *[
                 f"scoreboard players set @s {o} 0"
                 for o in (
                     "cg_time",
+                    "cg_cd",
                     "cg_deaths",
                     "cg_flag",
                     "cg_checkpoint",
@@ -115,7 +127,7 @@ def generate_arena(pack: Pack, c: Course) -> None:
             ],
             "scoreboard players set #boat cg_const 0",
             "scoreboard players set @s cg_phase 4",
-            action(component("準備: ", "aqua"), component(guide(c).input)),
+            action(component(ready_text, "aqua")),
         ],
     )
     pack.function(
@@ -123,8 +135,10 @@ def generate_arena(pack: Pack, c: Course) -> None:
         [
             f"execute if score @s cg_phase matches 4 {a.ready} run function craftgym:game/begin",
             f"execute if score @s cg_phase matches 4 unless entity {box(x - 12, 90, z - 27, 24, 84, 54)} run function craftgym:{k}/start",
-            "execute if score @s cg_phase matches 4 run "
-            + action(component("準備: ", "aqua"), component(guide(c).input)),
+            f"execute if score @s cg_phase matches 4 if score @s cg_cd matches 1.. run function craftgym:{k}/feedback",
+            "execute if score @s cg_phase matches 4 if score @s cg_cd matches 1.. run scoreboard players remove @s cg_cd 1",
+            "execute if score @s cg_phase matches 4 if score @s cg_cd matches 0 run "
+            + action(component(ready_text, "aqua")),
         ],
     )
     pack.function(
@@ -139,25 +153,39 @@ def generate_arena(pack: Pack, c: Course) -> None:
         f"tp @s {x + 17.5} 101 {z - 3.5} 0 0",
         "gamemode adventure @s",
         "clear @s",
+        "effect give @s minecraft:fire_resistance 30 0 true",
         "effect give @s minecraft:instant_health 1 5 true",
+        f"item replace entity @s hotbar.6 with {book(c, a.tip)}",
         f"function craftgym:{k}/feedback",
     ]
-    # Ordinary fall-drill successes and misses keep the player's position and gear.
-    # Protect the already-recorded attempt from subsequent descent damage only.
+    # Keep the position, but remove placement items after recording the result.
+    # Protect subsequent descent and prevent modifying the arena or controls.
     if c.stay_on_result:
         ending = [
-            # Do not change game mode: a player must still be able to use or collect
-            # the bucket, inspect the clutch and walk down after the recorded result.
+            "gamemode adventure @s",
+            "clear @s",
+            "effect give @s minecraft:fire_resistance 30 0 true",
+            f"item replace entity @s hotbar.6 with {book(c, a.tip)}",
             "effect give @s minecraft:resistance 1000000 4 true",
-            """item replace entity @s hotbar.7 with minecraft:carrot_on_a_stick[minecraft:custom_name='{"text":"右クリック：もう一回","color":"green","italic":false}']""",
-            """item replace entity @s hotbar.8 with minecraft:warped_fungus_on_a_stick[minecraft:custom_name='{"text":"右クリック：ロビー","color":"aqua","italic":false}']""",
+            """item replace entity @s hotbar.7 with minecraft:carrot_on_a_stick[minecraft:custom_name='{"text":"再挑戦（右クリック）","color":"green","italic":false}']""",
+            """item replace entity @s hotbar.8 with minecraft:warped_fungus_on_a_stick[minecraft:custom_name='{"text":"ロビー（右クリック）","color":"aqua","italic":false}']""",
             "scoreboard players set @s cg_retry_use 0",
             "scoreboard players set @s cg_exit_use 0",
             f"function craftgym:{k}/feedback",
         ]
+    if not c.stay_on_result:
+        ending.extend(
+            [
+                "item replace entity @s hotbar.7 with minecraft:carrot_on_a_stick",
+                "item replace entity @s hotbar.8 with minecraft:warped_fungus_on_a_stick",
+                "scoreboard players set @s cg_retry_use 0",
+                "scoreboard players set @s cg_exit_use 0",
+            ]
+        )
     if c.auto_retry:
         ending = [
             f"execute if score @s cg_result matches 0 run function craftgym:{k}/start",
+            "execute if score @s cg_result matches 0 run scoreboard players set @s cg_cd 28",
             f"execute if score @s cg_result matches 0 run function craftgym:{k}/feedback",
             *["execute if score @s cg_result matches 1 run " + cmd for cmd in ending],
         ]

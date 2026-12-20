@@ -20,7 +20,7 @@ def boat_landing(c: Course) -> list[str]:
     # A real stationary boat can have OnGround:0b in Java 1.21.1, and its
     # passenger's feet can be below the hull. Use the hull's own location,
     # nearby solid ground, and vertical velocity rather than the rider's feet.
-    target = box(c.x - 8, 100, c.z - 11, 16, 3, 22)
+    target = box(c.x - 3, 101, c.z - 3, 6, 3, 6)
     vehicle = f"execute on vehicle at @s if entity @s[type=minecraft:boat] if entity {target}"
     return [
         "scoreboard players set #mounted cg_const 0",
@@ -29,7 +29,7 @@ def boat_landing(c: Course) -> list[str]:
         f"{vehicle} store result score #boat_speed cg_const run data get entity @s Motion[1] 1000",
         *[
             f"{vehicle} if score #boat_speed cg_const matches -20..20 if block ~ ~-0.5 ~ minecraft:{block} run scoreboard players set #mounted cg_const 1"
-            for block in ("light_gray_concrete", "smooth_quartz", "cyan_concrete")
+            for block in ("gold_block",)
         ],
         success("if score #mounted cg_const matches 1 if score @s cg_hp matches 195.."),
     ]
@@ -39,7 +39,7 @@ def mlg(c: Course) -> Arena:
     k, x, z = c.technique, c.x, c.z
     wall = k in ("ladder", "vine", "honey")
     g, start, ready = fall_base(c, c.value, wall=wall)
-    target = box(x - 8, 101, z - 11, 16, 8, 22)
+    target = box(x - 3, 102, z - 3, 6, 8, 6) if not wall else box(x - 8, 101, z - 11, 16, 8, 22)
     items: list[str] = []
     checks: list[str] = []
     entities: list[str] = []
@@ -126,7 +126,7 @@ def mlg(c: Course) -> Arena:
         tip = "レール上にトロッコを置いて乗る"
     elif k == "horse":
         entities = [
-            f'summon minecraft:horse {x + 0.5} 101 {z + 0.5} {{Tame:1b,NoAI:1b,PersistenceRequired:1b,Tags:["cg_trial"],SaddleItem:{{id:"minecraft:saddle",count:1}}}}'
+            f'summon minecraft:horse {x + 0.5} 102 {z + 0.5} {{Tame:1b,NoAI:1b,PersistenceRequired:1b,Tags:["cg_trial"],SaddleItem:{{id:"minecraft:saddle",count:1}}}}'
         ]
         active = mounted("horse")
         tip = "落下中に馬へ乗る"
@@ -145,7 +145,7 @@ def mlg(c: Course) -> Arena:
     elif k == "mace":
         items = ["minecraft:mace"]
         entities = [
-            f'summon minecraft:zombie {x + 0.5} 101 {z + 0.5} {{NoAI:1b,PersistenceRequired:1b,Silent:1b,ArmorItems:[{{}},{{}},{{}},{{id:"minecraft:netherite_helmet",count:1}}],Tags:["cg_trial","cg_target"]}}'
+            f'summon minecraft:zombie {x + 0.5} 102 {z + 0.5} {{NoAI:1b,PersistenceRequired:1b,Silent:1b,ArmorItems:[{{}},{{}},{{}},{{id:"minecraft:netherite_helmet",count:1}}],Tags:["cg_trial","cg_target"]}}'
         ]
         active = [
             "execute if score @s cg_prevfall matches 15.. unless entity @e[tag=cg_target,distance=..12] run scoreboard players set @s cg_flag 1",
@@ -187,4 +187,4 @@ def mlg(c: Course) -> Arena:
             fail("unless entity " + box(x - 12, 78, z - 24, 24, c.value + 40, 48)),
         ]
     )
-    return Arena(g, start, items, checks, "survival", tip, ready, entities, active, setup=setup)
+    return Arena(g, start, items, checks, "adventure", tip, ready, entities, active, setup=setup)

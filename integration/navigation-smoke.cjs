@@ -37,7 +37,10 @@ async function press(bot, control) {
   const support = control.pos.offset(-dx, 0, -dz);
   assert(visible && (visible.position.equals(control.pos) || visible.position.equals(support)),
     "Button obstructed from spawn: " + control.fn + " got " + visible?.name + " at " + visible?.position);
-  assert(bot.blockAt(support)?.name === "command_block", "Unattached button");
+  const supportName = bot.blockAt(support)?.name;
+  assert(supportName === "command_block" ||
+    (supportName === "polished_deepslate" && bot.blockAt(support.offset(0,-1,0))?.name === "command_block"),
+    "Unattached or unpowered physical button");
   await bot.activateBlock(block, new Vec3(dx, 0, dz), point.minus(control.pos));
 }
 
