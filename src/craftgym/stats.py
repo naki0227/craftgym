@@ -102,25 +102,57 @@ def generate_stats(pack: Pack, course: Course) -> None:
             op("cg_delta", "+=", "cg_rate"),
         ],
     )
-    info = [
-        component("  |  直近 / Recent ", "gray"),
-        score("cg_rate"),
-        component("%  ("),
+    # Only glanceable metrics in the persistent HUD. Detail remains available
+    # from the physical stats button (and never needs to fill the actionbar).
+    summary = [
+        component("  "),
+        score("cg_sec"),
+        component("."),
+        score("cg_dec"),
+        component("秒", "gray"),
+        component("  |  直近 ", "gray"),
         score(recent),
         component("/"),
         score("cg_window"),
-        component(")  |  連続 "),
-        score(streak),
     ]
     pack.function(
         f"{k}/feedback",
         [
             "execute if score @s cg_result matches 1 run "
-            + action(component("成功 / SUCCESS", "green", bold=True), *info),
+            + action(component("成功", "green", bold=True), *summary),
             "execute if score @s cg_result matches 0 run "
-            + action(component("失敗 / RETRY", "red", bold=True), *info),
+            + action(component("失敗", "red", bold=True), *summary),
         ],
     )
+    details = [
+        "execute if score @s cg_phase matches 2 run "
+        + tell(
+            component("前回: "),
+            score("cg_sec"),
+            component("."),
+            score("cg_dec"),
+            component("秒  HP "),
+            score("cg_health"),
+            component("/20"),
+        )
+    ]
+    if course.family == "CLUTCH":
+        details.append(
+            "execute if score @s cg_phase matches 2 run "
+            + tell(component("落下中の設置: "), score("cg_airplaced"))
+        )
+    if course.technique in ("full_shift", "half_shift", "no_shift"):
+        details.append(
+            "execute if score @s cg_phase matches 2 run "
+            + tell(
+                component("Shift "),
+                score("cg_shift_ticks"),
+                component("t / 非Shift "),
+                score("cg_free_ticks"),
+                component("t / 切替 "),
+                score("cg_shift_cycles"),
+            )
+        )
     rank_lines = [
         (0, 49, "Practice", "gray"),
         (50, 69, "Bronze", "gold"),
@@ -132,9 +164,9 @@ def generate_stats(pack: Pack, course: Course) -> None:
         f"function craftgym:{k}/ensure",
         f"function craftgym:{k}/calculate",
         tell(component(course.title, "aqua", bold=True)),
-        tell(component("成功 / Attempts: "), score(wins), component(" / "), score(n)),
+        tell(component("成功数: "), score(wins), component(" / "), score(n)),
         tell(
-            component("直近20回 / Recent: "),
+            component("直近20回: "),
             score("cg_rate"),
             component("% ("),
             score(recent),
@@ -142,19 +174,17 @@ def generate_stats(pack: Pack, course: Course) -> None:
             score("cg_window"),
             component(")"),
         ),
-        tell(component("連続 / Streak: "), score(streak), component("  Best: "), score(best)),
+        tell(component("連続: "), score(streak), component("  最高: "), score(best)),
         f"execute if score @s {pb} matches 1.. run "
-        + tell(component("自己ベスト / PB: "), score(pb), component(" ticks (20t = 1s)")),
+        + tell(component("自己ベスト: "), score(pb), component(" ticks (20t = 1s)")),
         f"execute if score @s {n} matches 10.. run "
-        + tell(
-            component("最初の10回との成功率差 / vs first 10: "), score("cg_delta"), component("pt")
-        ),
+        + tell(component("最初の10回との成功率差: "), score("cg_delta"), component("pt")),
         f"execute if score @s {n} matches ..19 run "
-        + tell(component("ランク測定には20回必要 / Rank unlocks at 20 attempts.", "gray")),
+        + tell(component("ランク測定には20回必要。", "gray")),
     ]
     for lo, hi, label, color in rank_lines:
         stats.append(
             f"execute if score @s {n} matches 20.. if score @s cg_rate matches {lo}..{hi} run "
             + tell(component("Rank: " + label, color, bold=True))
         )
-    pack.function(f"{k}/stats", stats)
+    pack.function(f"{k}/stats", [*stats, *details])

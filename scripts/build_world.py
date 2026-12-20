@@ -17,6 +17,7 @@ from pathlib import Path
 from craftgym.build import build
 from craftgym.courses import COURSES
 from craftgym.versions import DEFAULT, TARGETS, Target
+from craftgym.world_ui import menu_controls
 
 
 def await_line(lines: queue.Queue[str], pattern: str, timeout: float = 120) -> str:
@@ -57,6 +58,7 @@ def generate(jar: Path, work: Path, destination: Path, target: Target = DEFAULT)
         "view-distance": "3",
         "simulation-distance": "3",
         "spawn-protection": "0",
+        "enable-command-block": "true",
         "difficulty": "peaceful",
         "gamemode": "adventure",
         "allow-flight": "true",
@@ -95,41 +97,62 @@ def generate(jar: Path, work: Path, destination: Path, target: Target = DEFAULT)
         await_line(lines, "Done (", timeout=180)
         send("datapack list enabled")
         await_line(lines, "file/craftgym")
-        send("execute in minecraft:overworld run forceload add -64 -16 64 223")
-        await_line(lines, "Marked")
-        conditions = " ".join(
-            f"if loaded {x * 16} 100 {z * 16}" for x in range(-4, 5) for z in range(-1, 14)
-        )
-        deadline = time.monotonic() + 90
-        while time.monotonic() < deadline:
-            send(f"execute in minecraft:overworld {conditions} run say CRAFTGYM_CHUNKS_READY")
-            try:
-                await_line(lines, "CRAFTGYM_CHUNKS_READY", timeout=3)
-                break
-            except TimeoutError:
-                continue
-        else:
-            raise TimeoutError("Arena chunks failed to load")
+
+        def load_regions(regions: list[tuple[int, int, int, int]], marker: str) -> None:
+            points: set[tuple[int, int]] = set()
+            for x1, z1, x2, z2 in regions:
+                send(f"execute in minecraft:overworld run forceload add {x1} {z1} {x2} {z2}")
+                points.update(
+                    (x, z)
+                    for x in range(x1 // 16, x2 // 16 + 1)
+                    for z in range(z1 // 16, z2 // 16 + 1)
+                )
+            if len(points) > 256:
+                raise ValueError("Too many force-loaded chunks")
+            conditions = " ".join(f"if loaded {x * 16} 100 {z * 16}" for x, z in sorted(points))
+            deadline = time.monotonic() + 90
+            while time.monotonic() < deadline:
+                send(f"execute in minecraft:overworld {conditions} run say {marker}")
+                try:
+                    await_line(lines, marker, timeout=3)
+                    return
+                except TimeoutError:
+                    continue
+            raise TimeoutError(f"Chunks failed to load: {marker}")
+
+        load_regions([(-96, -160, 96, 32)], "CRAFTGYM_HUB_READY")
         send("execute in minecraft:overworld run function craftgym:build/install")
         await_line(lines, "CRAFTGYM_BUILD_DONE")
-        # Check each arena's original terrain with actual Minecraft block predicates.
-        send("execute in minecraft:overworld run forceload add -64 -16 64 223")
-        await_line(lines, "Marked")
-        time.sleep(3)
-        checks = ["if block 0 100 0 minecraft:sea_lantern"]
-        for c in COURSES:
-            checks.append(f"if block {c.x} 74 {c.z} minecraft:gray_concrete")
-            if c.family == "MLG":
-                checks.append(f"if block {c.x} 100 {c.z} minecraft:smooth_quartz")
-            elif c.family == "CLUTCH":
-                checks.append(f"if block {c.x - 1} 100 {c.z} minecraft:deepslate_tiles")
-            elif c.family == "PARKOUR":
-                checks.append(f"if block {c.x} 100 {c.z - 12} minecraft:lime_concrete")
-            else:
-                checks.append(f"if block {c.x} 100 {c.z - 10} minecraft:purple_concrete")
-        send("execute in minecraft:overworld " + " ".join(checks) + " run say CRAFTGYM_GEOMETRY_OK")
-        await_line(lines, "CRAFTGYM_GEOMETRY_OK", timeout=30)
+        menu_checks = " ".join(
+            f"if block {control.x} 100 {control.z} minecraft:command_block "
+            f"if block {control.x} 101 {control.z} minecraft:polished_deepslate "
+            f"if block {control.target[0]} 101 {control.target[1]} minecraft:stone_button[face=wall,facing={control.facing}]"
+            for control in menu_controls()
+        )
+        send(f"execute in minecraft:overworld {menu_checks} run say CRAFTGYM_HUB_OK")
+        await_line(lines, "CRAFTGYM_HUB_OK")
         send("execute in minecraft:overworld run forceload remove all")
+        # Prebuild all independent arenas in small batches. Verify each result button
+        # and catch-floor marker with actual Minecraft block predicates.
+        for start in range(0, len(COURSES), 8):
+            batch = COURSES[start : start + 8]
+            load_regions(
+                [(c.x - 24, c.z - 30, c.x + 24, c.z + 30) for c in batch], f"CRAFTGYM_LOAD_{start}"
+            )
+            for c in batch:
+                send(f"execute in minecraft:overworld run function craftgym:{c.key}/build")
+            checks = " ".join(
+                f"if block {c.x} 74 {c.z} minecraft:gray_concrete "
+                f"if block {c.x + 14} 100 {c.z} minecraft:command_block "
+                f"if block {c.x + 14} 101 {c.z} minecraft:polished_deepslate "
+                f"if block {c.x + 14} 101 {c.z - 1} minecraft:stone_button"
+                for c in batch
+            )
+            marker = f"CRAFTGYM_GEOMETRY_{start}_OK"
+            send(f"execute in minecraft:overworld {checks} run say {marker}")
+            await_line(lines, marker, timeout=45)
+            send("execute in minecraft:overworld run forceload remove all")
+        print(f"Verified hub and {len(COURSES)} terrain and control stations", flush=True)
         send("save-all flush")
         send("stop")
         exit_code = process.wait(timeout=90)

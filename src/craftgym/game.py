@@ -1,31 +1,74 @@
-"""Datapack state machine: lobby → active attempt → feedback → retry."""
+"""Shared physical-UI state machine: select → load → ready → active → result."""
 
-from craftgym.arenas import arena, generate_arena, lobby
+from craftgym.arenas import generate_arena
 from craftgym.courses import COURSES, FAMILIES
 from craftgym.pack import Pack, action, component, score, tell
 from craftgym.stats import HISTORY_MOD, generate_stats, init_commands
+from craftgym.world_ui import (
+    HALL_SPAWN_OFFSET,
+    LOBBY_SPAWN_Z,
+    hall_center,
+    hall_key,
+    halls,
+    lobby,
+    pages,
+)
 
 DUMMY = (
     "cg_sel",
     "cg_phase",
     "cg_time",
     "cg_cd",
+    "cg_fire",
     "cg_result",
     "cg_window",
     "cg_rate",
     "cg_delta",
     "cg_const",
+    "cg_flag",
+    "cg_checkpoint",
+    "cg_hp",
+    "cg_health",
+    "cg_prevfall",
+    "cg_lastuse",
+    "cg_airplaced",
+    "cg_vy",
+    "cg_variant",
+    "cg_choice",
+    "cg_sneak_prev",
+    "cg_shift_ticks",
+    "cg_free_ticks",
+    "cg_shift_cycles",
+    "cg_shift_state",
+    "cg_sec",
+    "cg_dec",
 )
 TRIGGERS = ("cg_pick", "cg_menu", "cg_exit", "cg_stats", "cg_retry")
-
-
-def control(text: str, command: str, color: str = "aqua") -> dict[str, object]:
-    return component(
-        text,
-        color,
-        clickEvent={"action": "run_command", "value": command},
-        hoverEvent={"action": "show_text", "contents": {"text": command}},
-    )
+CRITERIA = {
+    "cg_deaths": "deathCount",
+    "cg_wind": "minecraft.used:minecraft.wind_charge",
+    "cg_pearl": "minecraft.used:minecraft.ender_pearl",
+    "cg_blocks": "minecraft.used:minecraft.orange_concrete",
+    "cg_placed": "minecraft.used:minecraft.white_concrete",
+    "cg_trident": "minecraft.used:minecraft.trident",
+    "cg_ladder": "minecraft.used:minecraft.ladder",
+    **{
+        f"cg_{short}": f"minecraft.used:minecraft.{item}"
+        for short, item in (
+            ("water", "water_bucket"),
+            ("powder", "powder_snow_bucket"),
+            ("web", "cobweb"),
+            ("scaffold", "scaffolding"),
+            ("slime", "slime_block"),
+            ("hay", "hay_block"),
+            ("bed", "red_bed"),
+            ("boats", "oak_boat"),
+        )
+    },
+    "cg_retry_use": "minecraft.used:minecraft.carrot_on_a_stick",
+    "cg_exit_use": "minecraft.used:minecraft.warped_fungus_on_a_stick",
+    "cg_sneak": "minecraft.custom:minecraft.sneak_time",
+}
 
 
 def dispatch(name: str, selection: str = "cg_sel") -> list[str]:
@@ -35,12 +78,10 @@ def dispatch(name: str, selection: str = "cg_sel") -> list[str]:
     ]
 
 
-def generate_game(pack: Pack) -> None:
+def generate_setup(pack: Pack) -> None:
     pack.function(
         "load",
-        [
-            "execute unless data storage craftgym:state {schema:1} run function craftgym:setup",
-        ],
+        ["execute unless data storage craftgym:state {schema:5} run function craftgym:setup"],
     )
     constants = {
         "two": 2,
@@ -49,197 +90,235 @@ def generate_game(pack: Pack) -> None:
         "hundred": 100,
         "ten": 10,
         "minus": -1,
+        "twenty": 20,
     }
     setup = [f"scoreboard objectives add {o} dummy" for o in DUMMY]
     setup.extend(f"scoreboard objectives add {o} trigger" for o in TRIGGERS)
-    setup.append("scoreboard objectives add cg_deaths deathCount")
+    setup.extend(f"scoreboard objectives add {o} {criteria}" for o, criteria in CRITERIA.items())
     setup.extend(f"scoreboard players set #{k} cg_const {v}" for k, v in constants.items())
     for c in COURSES:
         setup.extend(init_commands(c))
-    setup.append("data modify storage craftgym:state schema set value 1")
+    setup.append("data modify storage craftgym:state schema set value 5")
     pack.function("setup", setup)
 
-    menu = [
-        tell(component("── CRAFTGYM / 練習メニュー ──", "aqua", bold=True)),
-        tell(component("種目と難易度をクリック / Click a drill and level.", "gray")),
+
+def generate_navigation(pack: Pack) -> None:
+    reset = [
+        "scoreboard players set @s cg_phase 0",
+        "clear @s",
+        "effect clear @s",
+        "effect give @s minecraft:instant_health 1 5 true",
+        "effect give @s minecraft:fire_resistance 30 0 true",
+        "forceload remove all",
+        "gamemode adventure @s",
+        "spawnpoint @s 0 101 0",
     ]
-    for i, family in enumerate(FAMILIES):
-        menu.append(
-            tell(
-                component(f"{family:8} ", "white", bold=True),
-                *[
-                    control(f"[{name}] ", f"/trigger cg_pick set {i * 3 + j + 1}", color)
-                    for j, (name, color) in enumerate(
-                        (("初級", "green"), ("中級", "yellow"), ("上級", "red"))
-                    )
-                ],
-            )
-        )
-    menu.append(
-        tell(
-            control("[成績 / Stats] ", "/trigger cg_stats"),
-            control("[ロビー / Lobby]", "/trigger cg_exit"),
-        )
+    pack.function(
+        "game/lobby",
+        [
+            *reset,
+            f"tp @s 0.5 101 {LOBBY_SPAWN_Z} 0 0",
+            action(component("種目を選択", "aqua")),
+        ],
     )
-    pack.function("game/menu", menu)
     pack.function(
         "game/join",
         [
             "tag @s add cg_joined",
             "scoreboard players set @s cg_sel 0",
             "scoreboard players set @s cg_deaths 0",
-            "spawnpoint @s 0 101 0",
             "function craftgym:game/lobby",
         ],
     )
-    pack.function(
-        "game/lobby",
-        [
-            "scoreboard players set @s cg_phase 0",
-            "clear @s",
-            "forceload remove all",
-            "gamemode adventure @s",
-            "tp @s 0.5 101 0.5 0 0",
-            "function craftgym:game/menu",
-        ],
-    )
-    pack.function(
-        "game/choose",
-        [
-            "execute unless score @s cg_pick matches 1..12 run "
-            + tell(component("無効なコース / Invalid course.", "red")),
-            *dispatch("select", "cg_pick"),
-            "scoreboard players set @s cg_pick 0",
-        ],
-    )
+    for family in FAMILIES:
+        for page in range(pages(family)):
+            x, z = hall_center(family, page)
+            pack.function(
+                hall_key(family, page), [*reset, f"tp @s {x + 0.5} 101 {z + HALL_SPAWN_OFFSET} 0 0"]
+            )
     for c in COURSES:
-        a = arena(c)
         pack.function(
             f"{c.key}/select",
             [
                 f"scoreboard players set @s cg_sel {c.id}",
                 f"function craftgym:{c.key}/ensure",
-                tell(component(c.title, "aqua", bold=True)),
-                tell(component(a.tip)),
-                tell(
-                    component("失敗後は自動で再開 / Auto-retry. ", "gray"),
-                    control("[成績] ", "/trigger cg_stats"),
-                    control("[難易度] ", "/trigger cg_menu"),
-                    control("[戻る]", "/trigger cg_exit"),
-                ),
+                "gamemode adventure @s",
                 "forceload remove all",
-                f"forceload add {c.x - 11} {c.z - 21} {c.x + 11} {c.z + 21}",
+                f"forceload add {c.x - 24} {c.z - 30} {c.x + 24} {c.z + 30}",
                 "scoreboard players set @s cg_phase 3",
+                action(component("コースを準備中", "aqua")),
             ],
         )
         conditions = " ".join(
             f"if loaded {cx * 16} 100 {cz * 16}"
-            for cx in range((c.x - 11) // 16, (c.x + 11) // 16 + 1)
-            for cz in range((c.z - 21) // 16, (c.z + 21) // 16 + 1)
+            for cx in range((c.x - 24) // 16, (c.x + 24) // 16 + 1)
+            for cz in range((c.z - 30) // 16, (c.z + 30) // 16 + 1)
         )
         pack.function(
-            f"{c.key}/warmup",
-            [f"execute {conditions} run function craftgym:{c.key}/start"],
+            f"{c.key}/warmup", [f"execute {conditions} run function craftgym:{c.key}/start"]
         )
-        generate_stats(pack, c)
+    # Keep legacy triggers as an emergency accessibility route, never required.
     pack.function(
-        "game/success",
-        ["scoreboard players set @s cg_result 1", *dispatch("record")],
-    )
-    pack.function(
-        "game/fail",
-        ["scoreboard players set @s cg_result 0", *dispatch("record")],
-    )
-    pack.function(
-        "game/active",
+        "game/choose",
         [
-            "scoreboard players add @s cg_time 1",
-            "execute if score @s cg_deaths matches 1.. run function craftgym:game/fail",
-            "execute if score @s cg_phase matches 1 at @s run function craftgym:game/check",
-            "scoreboard players set @s cg_deaths 0",
-            "execute if score @s cg_phase matches 1 run "
-            + action(
-                component("練習中 / Training  ", "aqua"),
-                score("cg_time"),
-                component("t"),
-                component("  |  /trigger cg_exit", "gray"),
-            ),
-        ],
-    )
-    pack.function("game/check", dispatch("tick"))
-    pack.function("game/warmup", dispatch("warmup"))
-    pack.function(
-        "game/cooldown",
-        [
-            *dispatch("feedback"),
-            "scoreboard players remove @s cg_cd 1",
-            "execute if score @s cg_cd matches ..0 run function craftgym:game/restart",
-        ],
-    )
-    pack.function("game/restart", ["scoreboard players set @s cg_deaths 0", *dispatch("start")])
-    pads = ((-9, -9), (9, -9), (-9, 9), (9, 9))
-    lobby_commands = [
-        f"execute if entity @s[x={x - 2},y=101,z={z - 2},dx=4,dy=1,dz=4] "
-        f"run function craftgym:{COURSES[i * 3].key}/select"
-        for i, (x, z) in enumerate(pads)
-    ]
-    pack.function("game/pads", lobby_commands)
-    pack.function(
-        "game/player",
-        [
-            "execute unless entity @s[tag=cg_joined] run function craftgym:game/join",
-            *[f"scoreboard players enable @s {o}" for o in TRIGGERS],
-            "execute if score @s cg_exit matches 1.. run function craftgym:game/lobby",
-            "execute if score @s cg_menu matches 1.. run function craftgym:game/menu",
-            "execute unless score @s cg_pick matches 0 run function craftgym:game/choose",
-            "execute if score @s cg_stats matches 1.. run function craftgym:game/stats",
-            "execute if score @s cg_retry matches 1.. if score @s cg_phase matches 1 run function craftgym:game/fail",
-            *[f"scoreboard players set @s {o} 0" for o in TRIGGERS if o != "cg_pick"],
-            "execute if score @s cg_phase matches 0 at @s run function craftgym:game/pads",
-            "execute if score @s cg_phase matches 2 run function craftgym:game/cooldown",
-            "execute if score @s cg_phase matches 3 run function craftgym:game/warmup",
-            "execute if score @s cg_phase matches 1 run function craftgym:game/active",
+            (
+                "execute "
+                + " ".join(f"unless score @s cg_pick matches {c.id}" for c in COURSES)
+                + " run "
+            )
+            + tell(component("無効なコース / Invalid course", "red")),
+            *dispatch("select", "cg_pick"),
+            "scoreboard players set @s cg_pick 0",
         ],
     )
     pack.function(
         "game/stats",
         [
             "execute if score @s cg_sel matches 0 run "
-            + tell(component("先にコースを選択 / Select a course first.", "gray")),
+            + tell(component("先に種目を選択 / Select a drill first", "gray")),
             *dispatch("stats"),
+        ],
+    )
+    pack.function(
+        "game/retry",
+        [
+            "execute if score @s cg_phase matches 2..4 unless score @s cg_phase matches 3 run function craftgym:game/restart",
+        ],
+    )
+    pack.function("game/restart", dispatch("start"))
+
+
+def generate_attempts(pack: Pack) -> None:
+    pack.function(
+        "game/begin",
+        [
+            "execute if score @s cg_phase matches 4 run function craftgym:game/begin_active",
+        ],
+    )
+    pack.function(
+        "game/begin_active",
+        [
+            "scoreboard players set @s cg_time 0",
+            "scoreboard players set @s cg_phase 1",
+            action(component("開始", "green", bold=True)),
+        ],
+    )
+    for name, value in (("success", 1), ("fail", 0)):
+        pack.function(
+            f"game/{name}",
+            [
+                f"scoreboard players set @s cg_result {value}",
+                *dispatch("record"),
+                *dispatch("finish"),
+            ],
+        )
+    pack.function("game/check", dispatch("tick"))
+    pack.function("game/warmup", dispatch("warmup"))
+    pack.function("game/recover", dispatch("recover"))
+    pack.function(
+        "game/ready",
+        [
+            "execute if score @s cg_deaths matches 1.. run function craftgym:game/restart",
+            "execute if score @s cg_phase matches 4 run function craftgym:game/ready_check",
+        ],
+    )
+    pack.function("game/ready_check", dispatch("ready"))
+    pack.function("game/results", dispatch("result"))
+    pack.function(
+        "game/time",
+        [
+            "scoreboard players operation @s cg_sec = @s cg_time",
+            "scoreboard players operation @s cg_sec /= #twenty cg_const",
+            "scoreboard players operation @s cg_dec = @s cg_time",
+            "scoreboard players operation @s cg_dec %= #twenty cg_const",
+            "scoreboard players operation @s cg_dec /= #two cg_const",
+        ],
+    )
+    pack.function(
+        "game/active",
+        [
+            "scoreboard players add @s cg_time 1",
+            "function craftgym:game/time",
+            "execute store result score @s cg_hp run data get entity @s Health 10",
+            "execute if score @s cg_deaths matches 1.. run scoreboard players set @s cg_hp 0",
+            "scoreboard players operation @s cg_health = @s cg_hp",
+            "scoreboard players operation @s cg_health /= #ten cg_const",
+            "execute if score @s cg_deaths matches 1.. run function craftgym:game/fail",
+            "execute if score @s cg_phase matches 1 at @s run function craftgym:game/check",
+            "scoreboard players set @s cg_deaths 0",
+            "execute if score @s cg_phase matches 1 run "
+            + action(
+                component("経過 ", "aqua"),
+                score("cg_sec"),
+                component("."),
+                score("cg_dec"),
+                component("s"),
+            ),
+        ],
+    )
+    pack.function(
+        "game/player",
+        [
+            "execute unless entity @s[tag=cg_joined] run function craftgym:game/join",
+            *[f"scoreboard players enable @s {o}" for o in TRIGGERS],
+            "execute if score @s cg_exit matches 1.. run function craftgym:game/lobby",
+            "execute if score @s cg_menu matches 1.. run function craftgym:game/lobby",
+            "execute unless score @s cg_pick matches 0 run function craftgym:game/choose",
+            "execute if score @s cg_stats matches 1.. run function craftgym:game/stats",
+            "execute if score @s cg_retry matches 1.. run function craftgym:game/retry",
+            "execute if score @s cg_phase matches 2 if score @s cg_retry_use matches 1.. run function craftgym:game/retry",
+            "execute if score @s cg_phase matches 2 if score @s cg_exit_use matches 1.. run function craftgym:game/lobby",
+            "scoreboard players set @s cg_retry_use 0",
+            "scoreboard players set @s cg_exit_use 0",
+            *[f"scoreboard players set @s {o} 0" for o in TRIGGERS if o != "cg_pick"],
+            "execute if score @s cg_phase matches 0 at @s if entity @s[y=-64,dy=149] run function craftgym:game/lobby",
+            "execute if score @s cg_phase matches 5 run function craftgym:game/recover",
+            "execute if score @s cg_phase matches 3 run function craftgym:game/warmup",
+            "execute if score @s cg_phase matches 4 at @s run function craftgym:game/ready",
+            "execute if score @s cg_phase matches 1 at @s run function craftgym:game/active",
+            "execute if score @s cg_phase matches 2 run function craftgym:game/results",
         ],
     )
     pack.function(
         "tick",
         [
-            "execute if data storage craftgym:state {built:1b} in minecraft:overworld "
-            "as @a[limit=1,sort=arbitrary] at @s run function craftgym:game/player",
+            "execute if data storage craftgym:state {built:1b} in minecraft:overworld as @a[limit=1,sort=arbitrary] at @s run function craftgym:game/player",
         ],
     )
-    geometry = lobby()
+
+
+def generate_game(pack: Pack) -> None:
+    generate_setup(pack)
+    generate_navigation(pack)
+    generate_attempts(pack)
     for c in COURSES:
-        geometry.extend(generate_arena(pack, c))
+        generate_stats(pack, c)
+        generate_arena(pack, c)
     pack.function(
         "build/install",
         [
-            "kill @e[type=minecraft:text_display,tag=cg_static]",
-            *geometry,
+            "kill @e[tag=cg_static]",
+            *lobby(),
+            *halls(),
             "setworldspawn 0 101 0",
             "defaultgamemode adventure",
-            "difficulty peaceful",
+            "difficulty normal",
             "gamerule spawnRadius 0",
             "gamerule doImmediateRespawn true",
             "gamerule doMobSpawning false",
             "gamerule doDaylightCycle false",
             "gamerule doWeatherCycle false",
-            "gamerule fallDamage false",
+            "gamerule naturalRegeneration false",
+            "gamerule fallDamage true",
             "gamerule keepInventory true",
+            "gamerule doTileDrops false",
+            "gamerule doFireTick false",
+            "gamerule mobGriefing false",
             "gamerule commandBlockOutput false",
             "gamerule sendCommandFeedback false",
             "time set 6000",
             "weather clear",
             "data modify storage craftgym:state built set value 1b",
-            "forceload remove all",
             "say CRAFTGYM_BUILD_DONE",
         ],
     )
