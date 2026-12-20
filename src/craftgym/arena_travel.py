@@ -22,8 +22,8 @@ def pool(c: Course, liquid: str, end: int) -> list[str]:
     return [
         fill(Point(x - 6, 98, z - 18), Point(x + 6, 99, end), "polished_deepslate"),
         fill(Point(x - 6, 100, z - 17), Point(x + 6, 100, end - 1), liquid),
-        fill(Point(x - 6, 100, z - 17), Point(x - 6, 101, end - 1), "polished_deepslate"),
-        fill(Point(x + 6, 100, z - 17), Point(x + 6, 101, end - 1), "polished_deepslate"),
+        fill(Point(x - 6, 100, z - 17), Point(x - 6, 103, end - 1), "polished_deepslate"),
+        fill(Point(x + 6, 100, z - 17), Point(x + 6, 103, end - 1), "polished_deepslate"),
         pad(x, end, 5, 4, material="emerald_block"),
         plate(x, 101, end + 2),
     ]
@@ -51,7 +51,7 @@ def travel(c: Course) -> Arena:
             tip = "溶岩にボートを置き、燃える前に足場として渡る"
         elif k == "lava_wind":
             items = ["minecraft:wind_charge 4"]
-            tip = "陸地へ風チャージを撃ち、自分を跳ね飛ばして溶岩を越える"
+            tip = "縁でダッシュジャンプし、足元の少し後ろへ風チャージを撃って対岸へ"
         elif k == "lily":
             items = ["minecraft:lily_pad 24"]
             tip = "水面にスイレンの葉を連続設置して渡る"
@@ -74,7 +74,17 @@ def travel(c: Course) -> Arena:
         if k != "strider":
             extra = " if score @s cg_wind matches 1.." if k == "lava_wind" else ""
             checks.append(success(plate_condition(x, 101, end + 2) + extra))
-            checks.append(fail(f"if block ~ ~ ~ minecraft:{liquid}"))
+            if k == "lava_boat":
+                # A passenger/standing player can overlap the lava's block cell.
+                # Do not abort before actual boat contact; require item use and
+                # survival instead of treating the fluid cell as instant failure.
+                checks[-1] = success(
+                    plate_condition(x, 101, end + 2)
+                    + " if score @s cg_boats matches 1.. if score @s cg_hp matches 120.."
+                )
+                checks.append(fail("if score @s cg_hp matches ..119"))
+            else:
+                checks.append(fail(f"if block ~ ~ ~ minecraft:{liquid}"))
         else:
             checks.append(
                 fail("if block ~ ~ ~ minecraft:lava if score #mounted cg_const matches 0")
@@ -102,13 +112,14 @@ def travel(c: Course) -> Arena:
             ]
         )
         active = [
+            "scoreboard players set #boat cg_const 0",
             "execute on vehicle if entity @s[type=minecraft:boat] run scoreboard players set #boat cg_const 1",
             "execute if score #boat cg_const matches 1 run scoreboard players set @s cg_flag 1",
-            f"execute if entity {box(x + 4, 101, z - 6, 5, 3, 8)} if score @s cg_flag matches 1 run scoreboard players set @s cg_checkpoint 1",
+            f"execute if entity {box(x + 4, 100, z - 6, 5, 4, 8)} if score #boat cg_const matches 1 run scoreboard players set @s cg_checkpoint 1",
         ]
         checks = [
             success(
-                f"if entity {box(x + 4, 101, z + 17, 4, 3, 4)} if score @s cg_checkpoint matches 1"
+                f"if entity {box(x + 4, 100, z + 17, 4, 4, 4)} if score #boat cg_const matches 1 if score @s cg_checkpoint matches 1"
             )
         ]
         tip = "氷のL字コースをボートで曲がり、終端まで進む"
@@ -142,7 +153,9 @@ def travel(c: Course) -> Arena:
         items = ["minecraft:firework_rocket 8"]
         g = [
             place(x, 121, z - 22, "cyan_concrete"),
-            *button(x + 3, 123, z - 22, "退出 / EXIT", "game/lobby", tag="cg_trial_label"),
+            *button(
+                x + 3, 123, z - 22, "退出 / EXIT", "game/lobby", facing="west", tag="cg_trial_label"
+            ),
         ]
         # Two distinct openings; passing both is required, not only reaching end.
         for dz, yy in ((-8, 115), (6, 109)):
@@ -162,7 +175,9 @@ def travel(c: Course) -> Arena:
     elif k == "wind_burst":
         g = [
             place(x, 117, z - 5, "cyan_concrete"),
-            *button(x + 3, 119, z - 5, "退出 / EXIT", "game/lobby", tag="cg_trial_label"),
+            *button(
+                x + 3, 119, z - 5, "退出 / EXIT", "game/lobby", facing="west", tag="cg_trial_label"
+            ),
             pad(x, z - 5, 3, 14),
         ]
         start = f"{x + 0.5} 118 {z - 4.5} 0 55"
@@ -173,11 +188,12 @@ def travel(c: Course) -> Arena:
                 f'summon minecraft:zombie {x + 0.5} 101 {z + dz + 0.5} {{NoAI:1b,PersistenceRequired:1b,Silent:1b,ArmorItems:[{{}},{{}},{{}},{{id:"minecraft:netherite_helmet",count:1}}],Tags:["cg_trial","{t}"]}}'
             )
         active = [
-            "execute if score @s cg_prevfall matches 15.. unless entity @e[tag=cg_a,distance=..30] run scoreboard players set @s cg_checkpoint 1",
-            "execute if score @s cg_checkpoint matches 1 if score @s cg_prevfall matches 15.. unless entity @e[tag=cg_b,distance=..30] run scoreboard players set @s cg_checkpoint 2",
+            "execute if score @s cg_checkpoint matches 0 if score @s cg_prevfall matches 15.. unless entity @e[tag=cg_a,distance=..30] run scoreboard players set @s cg_checkpoint 1",
+            f"execute if score @s cg_checkpoint matches 1 if entity {box(x - 8, 108, z - 10, 16, 22, 25)} run scoreboard players set @s cg_checkpoint 2",
+            "execute if score @s cg_checkpoint matches 2 if score @s cg_prevfall matches 15.. unless entity @e[tag=cg_b,distance=..30] run scoreboard players set @s cg_checkpoint 3",
             "execute store result score @s cg_prevfall run data get entity @s FallDistance 10",
         ]
-        checks = [success("if score @s cg_checkpoint matches 2")]
+        checks = [success("if score @s cg_checkpoint matches 3")]
         tip = "メイスの風バーストで跳び、2体を落下攻撃で連続撃破"
     else:
         raise ValueError(k)

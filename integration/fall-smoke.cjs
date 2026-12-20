@@ -1,6 +1,7 @@
 // Fall-family end-to-end scenarios; actual interactions plus explicitly marked fixtures.
 const assert = require("node:assert/strict");
 const { Vec3 } = require("vec3");
+const { press } = require("./navigation-smoke.cjs");
 
 module.exports = async function testFall({ bot, delay, wait, command, score, teleport, choose, click, atStage, exit }) {
   async function dismountBoat(boat) {
@@ -55,7 +56,9 @@ module.exports = async function testFall({ bot, delay, wait, command, score, tel
   await wait(() => bot.blockAt(new Vec3(194, 101, 64))?.name === "water", 5000);
   await score("cg_c01_wins", 0);
   await score("cg_c01_n", 1);
-  await click(197, 69); // nearby ground-level retry
+  // The optional right-click shortcut must work without moving or teleporting.
+  await bot.equip(bot.inventory.items().find(i => i.name === "carrot_on_a_stick"), "hand");
+  bot.activateItem();
   await atStage(192, 64);
   await score("cg_time", 0);
   // Actual water bucket use in vanilla, not a server setblock. The position
@@ -73,14 +76,14 @@ module.exports = async function testFall({ bot, delay, wait, command, score, tel
   await score("cg_c01_wins", 1);
   assert.equal(bot.game.gameMode, "survival");
   assert(bot.entity.position.x < 200, "MLG success unexpectedly teleported");
-  await click(197, 69);
+  await press(bot, {fn:"game/retry", facing:"north", pos:new Vec3(195,102,66)});
   await atStage(192, 64);
   await command("setblock 193 101 64 minecraft:water", "Changed the block");
   await teleport(193.5, 113, 64.5);
   await wait(() => bot.entity.position.y < 102.1);
   await delay(400);
   await score("cg_c01_n", 3);
-  await score("cg_c01_wins", 2);
+  await score("cg_c01_wins", 1);
   await exit(192, 64);
   // Boat MLG: use the real boat item and a second vanilla entity interaction.
   // A near-ground position fixture enables reproducible placement and mounting

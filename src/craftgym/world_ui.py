@@ -1,119 +1,161 @@
-"""Physical lobby, drill halls and result platforms."""
+"""Compact physical menus: all page controls face the player at its spawn."""
+
+from dataclasses import dataclass
 
 from craftgym.courses import COLORS, FAMILIES, FAMILY_NAMES, Course, menu_courses
 from craftgym.geometry import Point, button, fill, label, place
 
 HALLS = {family: ((i % 3 - 1) * 64, -64 - (i // 3) * 64) for i, family in enumerate(FAMILIES)}
+PAGE_SIZE = 6
+LOBBY_SPAWN_Z = 0.5
+HALL_SPAWN_OFFSET = 0.5
 
 
-def hall_key(family: str) -> str:
-    return f"ui/hall/{family.lower()}"
+@dataclass(frozen=True)
+class Control:
+    x: int
+    z: int
+    facing: str
+    title: str
+    function: str
+
+    @property
+    def target(self) -> tuple[int, int]:
+        dx, dz = {"north": (0, -1), "south": (0, 1), "west": (-1, 0), "east": (1, 0)}[self.facing]
+        return self.x + dx, self.z + dz
+
+    def commands(self) -> list[str]:
+        return button(
+            self.x, 102, self.z, self.title, self.function, facing=self.facing, label_scale=0.82
+        )
+
+
+def hall_key(family: str, page: int = 0) -> str:
+    return f"ui/hall/{family.lower()}" + (f"/p{page + 1}" if page else "")
+
+
+def pages(family: str) -> int:
+    return (len(menu_courses(family)) + PAGE_SIZE - 1) // PAGE_SIZE
+
+
+def hall_center(family: str, page: int) -> tuple[int, int]:
+    x, z = HALLS[family]
+    return x, z + 14 * page
+
+
+def course_hall(c: Course) -> str:
+    return hall_key(c.family, menu_courses(c.family).index(c) // PAGE_SIZE)
 
 
 def shell(x: int, z: int, hx: int, hz: int, color: str) -> list[str]:
     return [
         fill(Point(x - hx, 98, z - hz), Point(x + hx, 99, z + hz), "deepslate_tiles"),
+        fill(Point(x - hx, 100, z - hz), Point(x + hx, 100, z + hz), f"{color}_concrete"),
         fill(
             Point(x - hx + 1, 100, z - hz + 1), Point(x + hx - 1, 100, z + hz - 1), "smooth_quartz"
         ),
-        fill(Point(x - hx, 100, z - hz), Point(x + hx, 100, z - hz), f"{color}_concrete"),
-        fill(Point(x - hx, 100, z + hz), Point(x + hx, 100, z + hz), f"{color}_concrete"),
-        fill(Point(x - hx, 100, z - hz), Point(x - hx, 100, z + hz), f"{color}_concrete"),
-        fill(Point(x + hx, 100, z - hz), Point(x + hx, 100, z + hz), f"{color}_concrete"),
+        place(x, 100, z, "sea_lantern"),
+    ]
+
+
+def slot(x: int, z: int, i: int, title: str, function: str) -> Control:
+    return Control(
+        x + (-3, 0, 3)[i % 3],
+        z + (3 if i < 3 else -3),
+        "north" if i < 3 else "south",
+        title,
+        function,
+    )
+
+
+def lobby_controls() -> list[Control]:
+    return [slot(0, 0, i, FAMILY_NAMES[i], hall_key(f)) for i, f in enumerate(FAMILIES)]
+
+
+def hall_controls(family: str, page: int) -> list[Control]:
+    x, z = hall_center(family, page)
+    courses = menu_courses(family)[page * PAGE_SIZE : (page + 1) * PAGE_SIZE]
+    controls = [slot(x, z, i, c.title, f"{c.key}/select") for i, c in enumerate(courses)]
+    # Side navigation is facing inward and does not share a button block with a course.
+    controls.append(Control(x - 4, z, "east", "ロビー", "game/lobby"))
+    if pages(family) > 1:
+        controls.append(
+            Control(
+                x + 4,
+                z,
+                "west",
+                f"次のページ ({(page + 1) % pages(family) + 1}/{pages(family)})",
+                hall_key(family, (page + 1) % pages(family)),
+            )
+        )
+    return controls
+
+
+def menu_controls() -> list[Control]:
+    return [
+        *lobby_controls(),
         *[
-            fill(Point(px, 101, pz), Point(px, 105, pz), "polished_deepslate")
-            for px, pz in ((x - hx, z - hz), (x + hx, z - hz), (x - hx, z + hz), (x + hx, z + hz))
+            control
+            for family in FAMILIES
+            for page in range(pages(family))
+            for control in hall_controls(family, page)
         ],
     ]
 
 
-LOBBY_SPAWN_Z = -6.5
-HALL_SPAWN_OFFSET = -10.5
-
-
-def lobby_button(index: int) -> tuple[int, int]:
-    return (index % 3 - 1) * 5, -2 + (index // 3) * 5
-
-
-def hall_button(family: str, index: int) -> tuple[int, int]:
-    x, z = HALLS[family]
-    columns = min(5, len(menu_courses(family)))
-    return x - (columns - 1) * 2 + (index % columns) * 4, z - 6 + (index // columns) * 5
-
-
 def lobby() -> list[str]:
-    g = [
-        *shell(0, 0, 8, 8, "cyan"),
-        label(0.5, 105, -0.5, "CraftGym", "aqua", scale=2.2),
-        label(0.5, 104, -4.5, "種目を選択", "white", scale=1.0),
+    return [
+        *shell(0, 0, 5, 5, "cyan"),
+        label(0.5, 105, 2.5, "CraftGym", "aqua", scale=1.5),
+        *[command for control in lobby_controls() for command in control.commands()],
     ]
-    for i, family in enumerate(FAMILIES):
-        x, z = lobby_button(i)
-        g.extend(
-            [
-                fill(Point(x - 1, 100, z - 1), Point(x + 1, 100, z + 1), f"{COLORS[i]}_concrete"),
-                *button(x, 102, z, FAMILY_NAMES[i], hall_key(family), label_scale=1.0),
-            ]
-        )
-    return g
 
 
 def halls() -> list[str]:
     commands: list[str] = []
     for i, family in enumerate(FAMILIES):
-        x, z = HALLS[family]
-        courses = menu_courses(family)
-        columns = min(5, len(courses))
-        rows = (len(courses) + columns - 1) // columns
-        hx = (columns - 1) * 2 + 3
-        hz = max(12, -6 + (rows - 1) * 5 + 3)
-        commands.extend(shell(x, z, hx, hz, COLORS[i]))
-        commands.extend(
-            [
-                label(x + 0.5, 105, z - 8.5, FAMILY_NAMES[i], "aqua", scale=1.6),
-                *button(x - hx + 1, 102, z - 8, "ロビー", "game/lobby", label_scale=0.9),
-            ]
-        )
-        for j, c in enumerate(courses):
-            px, pz = hall_button(family, j)
-            commands.extend(
-                [
-                    fill(
-                        Point(px - 1, 100, pz - 1),
-                        Point(px + 1, 100, pz + 1),
-                        f"{COLORS[i]}_concrete",
-                    ),
-                    *button(px, 102, pz, c.title, f"{c.key}/select", label_scale=0.87),
-                ]
+        for page in range(pages(family)):
+            x, z = hall_center(family, page)
+            commands.extend(shell(x, z, 5, 5, COLORS[i]))
+            commands.append(
+                label(
+                    x + 0.5,
+                    105,
+                    z + 2.5,
+                    f"{FAMILY_NAMES[i]}  {page + 1}/{pages(family)}",
+                    "aqua",
+                    scale=1.2,
+                )
             )
+            for control in hall_controls(family, page):
+                commands.extend(control.commands())
     return commands
 
 
 def result_pad(c: Course, tip: str) -> list[str]:
-    x, z = c.x, c.z
+    x, z = c.x + 17, c.z - 3
     g = [
-        fill(Point(x + 12, 99, z - 8), Point(x + 23, 100, z + 8), "polished_deepslate"),
-        fill(Point(x + 13, 100, z - 7), Point(x + 22, 100, z + 7), "smooth_quartz"),
-        label(x + 17.5, 105, z - 4.5, c.title, "aqua", tag="cg_course_label"),
-        label(x + 17.5, 103.7, z - 4.5, tip, scale=0.75, tag="cg_course_label"),
+        *shell(x, z, 5, 5, "cyan"),
+        label(x + 0.5, 105, z + 2.5, c.title, "aqua", scale=1.0, tag="cg_course_label"),
+        label(x + 0.5, 104.2, z + 2.5, tip, scale=0.6, tag="cg_course_label"),
     ]
     for dx, title, function in (
-        (13, "もう一回", "game/retry"),
-        (16, "同じ種目一覧", hall_key(c.family)),
-        (19, "成績 / STATS", "game/stats"),
-        (22, "ロビー", "game/lobby"),
+        (-3, "もう一回", "game/retry"),
+        (0, "種目一覧", course_hall(c)),
+        (3, "成績", "game/stats"),
     ):
-        g.extend(button(x + dx, 102, z + 5, title, function, tag="cg_course_label"))
-    g.append(place(x + 17, 100, z - 3, "sea_lantern"))
+        g.extend(
+            button(x + dx, 102, z + 3, title, function, tag="cg_course_label", label_scale=0.9)
+        )
+    g.extend(button(x - 4, 102, z, "ロビー", "game/lobby", facing="east", tag="cg_course_label"))
     return g
 
 
 def start_controls(c: Course, title: str, start: str) -> list[str]:
     if int(float(start.split()[1])) > 106:
-        # High platforms have their own nearby exit control, not a wider launch pad.
         return []
     x, z = c.x, c.z
     return [
-        *button(x + 5, 102, z - 22, "退出 / EXIT", "game/lobby", tag="cg_trial_label"),
-        label(x + 0.5, 104, z - 22.5, title, "white", scale=0.75, tag="cg_trial_label"),
+        *button(x + 4, 102, z - 23, "退出", "game/lobby", facing="west", tag="cg_trial_label"),
+        label(x + 0.5, 104, z - 19.5, title, "white", scale=0.65, tag="cg_trial_label"),
     ]

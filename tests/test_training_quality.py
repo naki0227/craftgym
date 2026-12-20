@@ -45,22 +45,36 @@ class TrainingQualityTest(unittest.TestCase):
         self.assertEqual([layout(course(i)).height for i in (4, 5, 6)], [20, 26, 34])
 
     def test_menu_is_compact_and_lists_every_active_course_once(self) -> None:
+        from math import dist
+
         from craftgym.courses import FAMILIES, menu_courses
-        from craftgym.world_ui import HALLS, hall_button, lobby_button
+        from craftgym.world_ui import hall_center, hall_controls, lobby_controls, pages
 
         self.assertEqual(
             {c.id for family in FAMILIES for c in menu_courses(family)},
             {c.id for c in COURSES},
         )
-        for i in range(len(FAMILIES)):
-            x, z = lobby_button(i)
-            self.assertLessEqual(abs(x), 5)
-            self.assertLessEqual(abs(z), 3)
-        for family in FAMILIES:
-            cx, cz = HALLS[family]
-            positions = [hall_button(family, i) for i in range(len(menu_courses(family)))]
-            self.assertEqual(len(positions), len(set(positions)))
-            self.assertTrue(all(abs(x - cx) <= 8 and abs(z - cz) <= 9 for x, z in positions))
+        for x, z, controls in [(0, 0, lobby_controls())] + [
+            (*hall_center(family, page), hall_controls(family, page))
+            for family in FAMILIES
+            for page in range(pages(family))
+        ]:
+            targets = [control.target for control in controls]
+            supports = [(control.x, control.z) for control in controls]
+            self.assertEqual(len(set(targets + supports)), len(controls) * 2)
+            for control in controls:
+                bx, bz = control.target
+                # Eye at y=102.62, inward-facing button within survival reach.
+                self.assertLess(dist((x, z), (bx, bz)), 4.0)
+                self.assertLess(dist((x, z), (bx, bz)), dist((x, z), (control.x, control.z)))
+        listed = [
+            c.function
+            for family in FAMILIES
+            for page in range(pages(family))
+            for c in hall_controls(family, page)
+            if c.function.endswith("/select")
+        ]
+        self.assertCountEqual(listed, [f"{c.key}/select" for c in COURSES])
 
     def test_pearl_targets_are_single_use_and_non_repeating(self) -> None:
         for identifier in (58, 76):
@@ -68,3 +82,50 @@ class TrainingQualityTest(unittest.TestCase):
             self.assertEqual(a.items, ["minecraft:ender_pearl"])
             self.assertIn("if score @s cg_variant = @s cg_choice", "\n".join(a.setup))
             self.assertIn("cg_checkpoint matches 5..", "\n".join(a.checks))
+
+    def test_all_courses_have_use_case_operation_and_reference(self) -> None:
+        from craftgym.course_guides import SOURCES, guide
+
+        for c in COURSES:
+            with self.subTest(course=c.key):
+                g = guide(c)
+                self.assertTrue(g.situation)
+                self.assertTrue(g.input)
+                self.assertIn(g.source, SOURCES)
+                self.assertTrue(arena(c).tip)
+
+    def test_neo_left_and_right_follow_actual_player_direction(self) -> None:
+        for identifier, blocked_side in [(39, -1), (40, 1)]:
+            c = course(identifier)
+            self.assertIn(
+                f"fill {c.x + blocked_side} 100 {c.z - 12} {c.x + blocked_side} 104 {c.z - 12} minecraft:deepslate_tiles",
+                arena(c).geometry,
+            )
+
+    def test_bridge_routes_require_ordered_progress(self) -> None:
+        for identifier in (68, 69):
+            a = arena(course(identifier))
+            self.assertIn("cg_checkpoint matches 2", "\n".join(a.checks))
+            self.assertIn("cg_checkpoint matches 1", "\n".join(a.active))
+            self.assertIn("minecraft:white_concrete", "\n".join(a.active))
+
+    def test_vehicle_and_wind_burst_require_actual_intermediate_actions(self) -> None:
+        a = arena(course(59))
+        self.assertEqual(a.active[0], "scoreboard players set #boat cg_const 0")
+        self.assertIn("if score #boat cg_const matches 1", "\n".join(a.checks))
+        a = arena(course(63))
+        self.assertIn("cg_checkpoint matches 3", "\n".join(a.checks))
+        self.assertIn("cg_checkpoint matches 2", "\n".join(a.active))
+
+    def test_water_and_damage_mitigation_require_real_item_use(self) -> None:
+        for identifier, use, hp in [
+            (1, "cg_water", 195),
+            (13, "cg_powder", 195),
+            (17, "cg_web", 195),
+            (18, "cg_slime", 195),
+            (27, "cg_hay", 150),
+            (28, "cg_bed", 140),
+        ]:
+            a = arena(course(identifier))
+            self.assertIn(f"if score @s {use} matches 1..", "\n".join(a.checks))
+            self.assertIn(f"cg_hp matches {hp}..", "\n".join(a.checks))

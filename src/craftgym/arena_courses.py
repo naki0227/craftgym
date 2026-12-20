@@ -32,7 +32,8 @@ def parkour(c: Course) -> Arena:
             )
             # Block the opposite side for explicit left/right variants, never the intended side.
             if k in ("neo_l", "neo_r"):
-                blocked = x + (1 if k == "neo_l" else -1)
+                # Facing +Z (south), the player's left is +X.
+                blocked = x + (-1 if k == "neo_l" else 1)
                 g.append(
                     fill(
                         Point(blocked, 100, cursor),
@@ -120,11 +121,9 @@ def parkour(c: Course) -> Arena:
         finish_z = z - 7
         tip = "短い助走で加速し、4マスの空白を越える"
     elif k == "four":
-        for dz in (-13, -6, 1):
-            g.append(pad(x, z + dz, 1, 3))
-        g.append(pad(x, z + 8, 2, 5, material="emerald_block"))
-        finish_z = z + 10
-        tip = "4マスの空白を3回越える。着地後に助走を作り直す"
+        g.append(pad(x, z - 13, 1, 4, material="emerald_block"))
+        finish_z = z - 11
+        tip = "助走を取り、4マスの空白を1回越える。縁での踏み切りを練習"
     else:
         route = {
             0: ((0, -15, 1), (1, -10, 1), (-1, -5, 1), (0, 0, 1), (0, 5, 1)),

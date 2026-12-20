@@ -14,22 +14,31 @@ def landing_floor(c: Course) -> list[str]:
         # Connect the playing floor to the persistent result/menu area.
         fill(Point(x + 10, 100, z - 7), Point(x + 12, 100, z + 7), "smooth_quartz"),
         fill(Point(x + 6, 100, z - 3), Point(x + 12, 100, z - 1), "cyan_concrete"),
-        place(x + 5, 101, z + 6, "polished_deepslate"),
-        *button(x + 5, 102, z + 6, "もう一回 / RETRY", "game/retry", tag="cg_trial_label"),
+        place(x + 3, 101, z + 3, "polished_deepslate"),
+        *button(x + 3, 102, z + 3, "もう一回", "game/retry", tag="cg_trial_label"),
+        *button(x + 3, 102, z - 3, "ロビー", "game/lobby", facing="south", tag="cg_trial_label"),
     ]
 
 
 def fall_base(
-    c: Course, height: int, *, wall: bool = False, offset: int = 0
+    c: Course, height: int, *, wall: bool = False, offset: int = 0, launch_z: int = 0
 ) -> tuple[list[str], str, str]:
     x, z, top = c.x, c.z, 100 + height
     geometry = [
         *landing_floor(c),
-        place(x + offset, top, z, "cyan_concrete"),
-        *button(x + offset + 3, top + 2, z, "退出 / EXIT", "game/lobby", tag="cg_trial_label"),
+        place(x + offset, top, z + launch_z, "cyan_concrete"),
+        *button(
+            x + offset + 3,
+            top + 2,
+            z + launch_z,
+            "退出 / EXIT",
+            "game/lobby",
+            facing="west",
+            tag="cg_trial_label",
+        ),
     ]
     if wall:
         geometry.append(
             fill(Point(x - 1, 101, z - 5), Point(x - 1, top - 2, z + 6), "deepslate_tiles")
         )
-    return geometry, f"{x + offset + 0.5} {top + 1} {z + 0.5} 0 65", READY
+    return geometry, f"{x + offset + 0.5} {top + 1} {z + launch_z + 0.5} 0 65", READY

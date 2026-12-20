@@ -7,6 +7,9 @@ const { spawn } = require("node:child_process");
 const mineflayer = require("mineflayer");
 const { Vec3 } = require("vec3");
 const testFall = require("./fall-smoke.cjs");
+const testMechanics = require("./mechanics-smoke.cjs");
+const testRoutes = require("./route-smoke.cjs");
+const { controls, press, select, verifyCatalogue } = require("./navigation-smoke.cjs");
 const { testClutches, testBridges, testIce, testPearl } = require("./training-smoke.cjs");
 
 const [jarArg, worldArg, workArg, acceptance] = process.argv.slice(2);
@@ -21,7 +24,7 @@ fs.cpSync(world, path.join(work, "CraftGym"), { recursive: true });
 fs.writeFileSync(path.join(work, "eula.txt"), "eula=true\n");
 fs.writeFileSync(path.join(work, "server.properties"), [
   "level-name=CraftGym", "online-mode=false", "server-ip=127.0.0.1",
-  "server-port=25568", "enable-status=false", "view-distance=3",
+  "server-port=" + (process.env.CRAFTGYM_TEST_PORT || "25568"), "enable-status=false", "view-distance=3",
   "simulation-distance=3", "spawn-protection=0", "gamemode=adventure",
   "allow-flight=true", "difficulty=normal", "enforce-secure-profile=false",
   "enable-command-block=true",
@@ -88,22 +91,24 @@ async function atStage(x, z) {
   await score("cg_phase", 4);
 }
 const installedMenu = fs.readFileSync(path.join(world, "datapacks/craftgym/data/craftgym/function/build/install.mcfunction"), "utf8");
-function menuButton(fn) {
-  const line = installedMenu.split("\n").find(line =>
-    line.startsWith("setblock ") && line.includes('function craftgym:' + fn + '"'));
-  assert(line, "Missing menu command: " + fn);
-  const [,x,y,z] = line.split(" ");
-  return [Number(x), Number(z) - 1, Number(y)];
+const menu = controls(installedMenu);
+function arenaControls(id) {
+  return controls(fs.readFileSync(path.join(world, "datapacks/craftgym/data/craftgym/function", id, "build.mcfunction"), "utf8"));
 }
 async function choose(family, id, x, z) {
-  await click(...menuButton("ui/hall/" + family));
-  await wait(() => Math.abs(bot.entity.position.z) > 60);
-  await click(...menuButton(id + "/select"));
+  await select({bot, wait, delay}, menu, family, id);
   await atStage(x, z);
 }
 async function exit(x, z) {
-  await click(x + 22, z + 4);
-  await wait(() => Math.abs(bot.entity.position.x) < 2 && Math.abs(bot.entity.position.z + 6.5) < 2);
+  const item = bot.inventory.items().find(i => i.name === "warped_fungus_on_a_stick");
+  if (item) {
+    // Actual hotbar right-click from the landing position.
+    await bot.equip(item, "hand");
+    bot.activateItem();
+  } else {
+    await press(bot, {fn:"game/lobby", facing:"east", pos:new Vec3(x + 14, 102, z - 3)});
+  }
+  await wait(() => Math.abs(bot.entity.position.x) < 2 && Math.abs(bot.entity.position.z - 0.5) < 2);
   await score("cg_phase", 0);
 }
 async function stop() {
@@ -159,7 +164,7 @@ async function main() {
   await wait(() => log.includes("Done ("), 60000);
   send("gamerule sendCommandFeedback true");
   bot = mineflayer.createBot({
-    host: "127.0.0.1", port: 25568, username: "SmokePlayer",
+    host: "127.0.0.1", port: Number(process.env.CRAFTGYM_TEST_PORT || "25568"), username: "SmokePlayer",
     auth: "offline", version: "1.21.1",
   });
   bot.on("error", (error) => console.error("BOT", error.message));
@@ -170,7 +175,20 @@ async function main() {
   });
   await delay(750);
   await score("cg_phase", 0);
-  const ctx = { bot, delay, wait, command, score, teleport, choose, click, atStage, exit, send, getScore };
+  const ctx = { bot, delay, wait, command, score, teleport, choose, click, atStage, exit, send, getScore, arenaControls };
+  if (process.env.CRAFTGYM_NAV_ONLY === "1") {
+    await verifyCatalogue(ctx, menu, [
+      ["mlg", ["c01","c02","c03","c13","c77","c14","c16","c17","c18","c22","c23","c24","c25","c27","c28"]],
+      ["clutch", ["c04","c05","c06","c33"]],
+      ["parkour", ["c07","c08","c09","c38","c39","c40","c41","c42","c43","c44","c45","c50","c51"]],
+      ["travel", ["c53","c54","c55","c58","c76","c59","c60","c62","c63"]],
+      ["bridge", ["c10","c11","c12","c68","c69"]],
+      ["rta", ["c72","c73","c74"]],
+    ]);
+    return;
+  }
+  if (process.env.CRAFTGYM_MECHANICS_ONLY === "1") { await testMechanics(ctx); return; }
+  if (process.env.CRAFTGYM_ROUTES_ONLY === "1") { await testRoutes(ctx); return; }
   await testFall(ctx);
   await testClutches(ctx);
   // Parkour: timer waits for actual stone pressure plate, fall automatically retries.
@@ -206,7 +224,7 @@ async function main() {
   // Re-open the copied world and check the saved scoreboard, not the release archive.
   launch();
   await wait(() => log.includes("Done ("), 60000);
-  await score("cg_c01_wins", 2);
+  await score("cg_c01_wins", 1);
   await score("cg_c04_wins", 1);
   await score("cg_c14_wins", 1);
   await score("cg_c77_wins", 1);

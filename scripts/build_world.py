@@ -15,9 +15,9 @@ import zipfile
 from pathlib import Path
 
 from craftgym.build import build
-from craftgym.courses import COURSES, FAMILIES, menu_courses
+from craftgym.courses import COURSES
 from craftgym.versions import DEFAULT, TARGETS, Target
-from craftgym.world_ui import hall_button, lobby_button
+from craftgym.world_ui import menu_controls
 
 
 def await_line(lines: queue.Queue[str], pattern: str, timeout: float = 120) -> str:
@@ -123,14 +123,10 @@ def generate(jar: Path, work: Path, destination: Path, target: Target = DEFAULT)
         load_regions([(-96, -160, 96, 32)], "CRAFTGYM_HUB_READY")
         send("execute in minecraft:overworld run function craftgym:build/install")
         await_line(lines, "CRAFTGYM_BUILD_DONE")
-        menu_positions = [lobby_button(i) for i in range(len(FAMILIES))]
-        menu_positions.extend(
-            hall_button(family, i) for family in FAMILIES for i in range(len(menu_courses(family)))
-        )
         menu_checks = " ".join(
-            f"if block {x} 102 {z} minecraft:command_block "
-            f"if block {x} 102 {z - 1} minecraft:stone_button"
-            for x, z in menu_positions
+            f"if block {control.x} 102 {control.z} minecraft:command_block "
+            f"if block {control.target[0]} 102 {control.target[1]} minecraft:stone_button[face=wall,facing={control.facing}]"
+            for control in menu_controls()
         )
         send(f"execute in minecraft:overworld {menu_checks} run say CRAFTGYM_HUB_OK")
         await_line(lines, "CRAFTGYM_HUB_OK")
@@ -146,8 +142,8 @@ def generate(jar: Path, work: Path, destination: Path, target: Target = DEFAULT)
                 send(f"execute in minecraft:overworld run function craftgym:{c.key}/build")
             checks = " ".join(
                 f"if block {c.x} 74 {c.z} minecraft:gray_concrete "
-                f"if block {c.x + 13} 102 {c.z + 5} minecraft:command_block "
-                f"if block {c.x + 13} 102 {c.z + 4} minecraft:stone_button"
+                f"if block {c.x + 14} 102 {c.z} minecraft:command_block "
+                f"if block {c.x + 14} 102 {c.z - 1} minecraft:stone_button"
                 for c in batch
             )
             marker = f"CRAFTGYM_GEOMETRY_{start}_OK"

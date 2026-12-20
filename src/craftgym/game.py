@@ -1,10 +1,19 @@
 """Shared physical-UI state machine: select → load → ready → active → result."""
 
 from craftgym.arenas import arena, generate_arena
+from craftgym.course_guides import guide
 from craftgym.courses import COURSES, FAMILIES
 from craftgym.pack import Pack, action, component, score, tell
 from craftgym.stats import HISTORY_MOD, generate_stats, init_commands
-from craftgym.world_ui import HALL_SPAWN_OFFSET, HALLS, LOBBY_SPAWN_Z, hall_key, halls, lobby
+from craftgym.world_ui import (
+    HALL_SPAWN_OFFSET,
+    LOBBY_SPAWN_Z,
+    hall_center,
+    hall_key,
+    halls,
+    lobby,
+    pages,
+)
 
 DUMMY = (
     "cg_sel",
@@ -43,6 +52,21 @@ CRITERIA = {
     "cg_placed": "minecraft.used:minecraft.white_concrete",
     "cg_trident": "minecraft.used:minecraft.trident",
     "cg_ladder": "minecraft.used:minecraft.ladder",
+    **{
+        f"cg_{short}": f"minecraft.used:minecraft.{item}"
+        for short, item in (
+            ("water", "water_bucket"),
+            ("powder", "powder_snow_bucket"),
+            ("web", "cobweb"),
+            ("scaffold", "scaffolding"),
+            ("slime", "slime_block"),
+            ("hay", "hay_block"),
+            ("bed", "red_bed"),
+            ("boats", "oak_boat"),
+        )
+    },
+    "cg_retry_use": "minecraft.used:minecraft.carrot_on_a_stick",
+    "cg_exit_use": "minecraft.used:minecraft.warped_fungus_on_a_stick",
     "cg_sneak": "minecraft.custom:minecraft.sneak_time",
 }
 
@@ -57,7 +81,7 @@ def dispatch(name: str, selection: str = "cg_sel") -> list[str]:
 def generate_setup(pack: Pack) -> None:
     pack.function(
         "load",
-        ["execute unless data storage craftgym:state {schema:3} run function craftgym:setup"],
+        ["execute unless data storage craftgym:state {schema:4} run function craftgym:setup"],
     )
     constants = {
         "two": 2,
@@ -74,7 +98,7 @@ def generate_setup(pack: Pack) -> None:
     setup.extend(f"scoreboard players set #{k} cg_const {v}" for k, v in constants.items())
     for c in COURSES:
         setup.extend(init_commands(c))
-    setup.append("data modify storage craftgym:state schema set value 3")
+    setup.append("data modify storage craftgym:state schema set value 4")
     pack.function("setup", setup)
 
 
@@ -106,10 +130,11 @@ def generate_navigation(pack: Pack) -> None:
         ],
     )
     for family in FAMILIES:
-        x, z = HALLS[family]
-        pack.function(
-            hall_key(family), [*reset, f"tp @s {x + 0.5} 101 {z + HALL_SPAWN_OFFSET} 0 0"]
-        )
+        for page in range(pages(family)):
+            x, z = hall_center(family, page)
+            pack.function(
+                hall_key(family, page), [*reset, f"tp @s {x + 0.5} 101 {z + HALL_SPAWN_OFFSET} 0 0"]
+            )
     for c in COURSES:
         pack.function(
             f"{c.key}/select",
@@ -121,7 +146,10 @@ def generate_navigation(pack: Pack) -> None:
                 f"forceload add {c.x - 24} {c.z - 30} {c.x + 24} {c.z + 30}",
                 "scoreboard players set @s cg_phase 3",
                 action(component("コースを準備中 / Loading drill", "aqua")),
-                tell(component(c.title, "aqua", bold=True), component("  " + arena(c).tip)),
+                tell(component(c.title, "aqua", bold=True)),
+                tell(component("使う場面: ", "aqua"), component(guide(c).situation)),
+                tell(component("操作: ", "aqua"), component(guide(c).input)),
+                tell(component("クリア条件: ", "green"), component(arena(c).tip)),
             ],
         )
         conditions = " ".join(
@@ -240,6 +268,10 @@ def generate_attempts(pack: Pack) -> None:
             "execute unless score @s cg_pick matches 0 run function craftgym:game/choose",
             "execute if score @s cg_stats matches 1.. run function craftgym:game/stats",
             "execute if score @s cg_retry matches 1.. run function craftgym:game/retry",
+            "execute if score @s cg_phase matches 2 if score @s cg_retry_use matches 1.. run function craftgym:game/retry",
+            "execute if score @s cg_phase matches 2 if score @s cg_exit_use matches 1.. run function craftgym:game/lobby",
+            "scoreboard players set @s cg_retry_use 0",
+            "scoreboard players set @s cg_exit_use 0",
             *[f"scoreboard players set @s {o} 0" for o in TRIGGERS if o != "cg_pick"],
             "execute if score @s cg_phase matches 0 at @s if entity @s[y=-64,dy=149] run function craftgym:game/lobby",
             "execute if score @s cg_phase matches 3 run function craftgym:game/warmup",
@@ -269,7 +301,7 @@ def generate_game(pack: Pack) -> None:
             "kill @e[type=minecraft:text_display,tag=cg_static]",
             *lobby(),
             *halls(),
-            "setworldspawn 0 101 -6",
+            "setworldspawn 0 101 0",
             "defaultgamemode adventure",
             "difficulty normal",
             "gamerule spawnRadius 0",

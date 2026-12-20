@@ -1,5 +1,6 @@
 """MLG and clutch drills: real fall damage, one-block launch, explicit criteria."""
 
+from craftgym.arena_courses import pad
 from craftgym.arena_model import Arena
 from craftgym.courses import Course
 from craftgym.fall_layout import fall_base
@@ -57,16 +58,35 @@ def mlg(c: Course) -> Arena:
         item, block = blocks[k]
         items = [f"minecraft:{item}"]
         if k in ("ladder", "vine"):
+            start = start.rsplit(" ", 2)[0] + " 90 55"
+            active = [
+                "execute store result score @s cg_vy run data get entity @s Motion[1] 1000",
+                "execute if score @s cg_ladder > @s cg_lastuse if score @s cg_prevfall matches 30.. run scoreboard players set @s cg_flag 1",
+                "scoreboard players operation @s cg_lastuse = @s cg_ladder",
+                "execute store result score @s cg_prevfall run data get entity @s FallDistance 10",
+            ]
             checks = [
                 success(
-                    f"if entity {box(x - 2, 102, z - 5, 4, c.value - 4, 11)} if block ~ ~ ~ minecraft:{block} if score @s cg_hp matches 195.."
+                    f"if entity {box(x - 2, 102, z - 5, 4, c.value - 4, 11)} if block ~ ~ ~ minecraft:{block} if score @s cg_ladder matches 1.. if score @s cg_flag matches 1 if score @s cg_vy matches -200..200 if score @s cg_hp matches 195.."
                 )
             ]
             tip = "壁に設置して落下を止める"
         else:
+            usage = {
+                "water": "cg_water",
+                "powder": "cg_powder",
+                "web": "cg_web",
+                "scaffold": "cg_scaffold",
+            }[k]
+            extra = ""
+            if k == "web":
+                active = [
+                    "execute store result score @s cg_vy run data get entity @s Motion[1] 1000"
+                ]
+                extra = " if score @s cg_vy matches -300..200"
             checks = [
                 success(
-                    f"if entity {target} if block ~ ~ ~ minecraft:{block} if score @s cg_hp matches 195.."
+                    f"if entity {target} if block ~ ~ ~ minecraft:{block} if score @s {usage} matches 1.. if score @s cg_hp matches 195..{extra}"
                 )
             ]
             tip = "落下中に足元へ設置し、無傷で受け止める"
@@ -74,11 +94,16 @@ def mlg(c: Course) -> Arena:
         block = {"slime": "slime_block", "hay": "hay_block", "bed": "red_bed"}[k]
         items = [f"minecraft:{block}"]
         # Slime contact bounces before a stable OnGround tick; contact surface is evaluated.
-        threshold = 195 if k == "slime" else 10
+        threshold = {"slime": 195, "hay": 150, "bed": 140}[k]
+        use = {"slime": "cg_slime", "hay": "cg_hay", "bed": "cg_bed"}[k]
+        active = ["execute store result score @s cg_vy run data get entity @s Motion[1] 1000"]
+        contact = (
+            "if entity @s[nbt={OnGround:1b}]" if k == "hay" else "if score @s cg_vy matches 0.."
+        )
         block_test = "minecraft:" + block if k != "bed" else "#minecraft:beds"
         checks = [
             success(
-                f"if entity {target} if block ~ ~-0.1 ~ {block_test} if score @s cg_hp matches {threshold}.."
+                f"if entity {target} if block ~ ~-0.1 ~ {block_test} if score @s {use} matches 1.. {contact} if score @s cg_hp matches {threshold}.."
             )
         ]
         tip = "足元に置いて反発またはダメージを軽減。被ダメージも表示"
@@ -130,6 +155,12 @@ def mlg(c: Course) -> Arena:
         checks = [grounded(target, "if score @s cg_flag matches 1 if score @s cg_hp matches 195..")]
         tip = "落下中にメイスで標的をスマッシュ"
     elif k == "elytra":
+        # A real emergency deployment needs space to pull out of the dive.
+        # Move the launch to one end of a long runway, not directly over the landing.
+        g, start, ready = fall_base(c, c.value, launch_z=-18)
+        g.extend([pad(x, z - 20, 9, 42), pad(x, z + 8, 7, 13, material="emerald_block")])
+        start = f"{x + 0.5} {101 + c.value} {z - 17.5} 0 25"
+        target = box(x - 7, 101, z + 8, 14, 3, 12)
         setup = ["item replace entity @s armor.chest with minecraft:elytra"]
         active = [
             "execute if entity @s[nbt={FallFlying:1b}] run scoreboard players set @s cg_flag 1"
@@ -141,7 +172,9 @@ def mlg(c: Course) -> Arena:
     # Let the server process the final item-use packet and water contact before
     # declaring a dry landing. Health is still the real impact health; a late
     # bucket after taking damage cannot turn a water failure into a success.
-    floor = box(x - 9, 100, z - 12, 18, 4, 24)
+    floor = (
+        box(x - 9, 100, z - 20, 18, 4, 41) if k == "elytra" else box(x - 9, 100, z - 12, 18, 4, 24)
+    )
     active.extend(
         [
             f"execute if entity {floor} if entity @s[nbt={{OnGround:1b}}] if score @s cg_time matches 5.. run scoreboard players add @s cg_checkpoint 1",
@@ -151,7 +184,7 @@ def mlg(c: Course) -> Arena:
     checks.extend(
         [
             fail("if score @s cg_checkpoint matches 5.."),
-            fail("unless entity " + box(x - 12, 78, z - 15, 24, c.value + 40, 30)),
+            fail("unless entity " + box(x - 12, 78, z - 24, 24, c.value + 40, 48)),
         ]
     )
     return Arena(g, start, items, checks, "survival", tip, ready, entities, active, setup=setup)

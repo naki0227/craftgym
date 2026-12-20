@@ -66,7 +66,7 @@ async function testClutches(ctx) {
   await score("cg_c04_n", 1);
   await score("cg_c04_wins", 0);
   assert(bot.entity.position.x < 396, "Failed clutch should not teleport");
-  await click(389, 69);
+  await click(387, 66);
   await atStage(384, 64);
 
   // Pre-placed wall block is not a clutch, even if the player lands on it.
@@ -78,7 +78,7 @@ async function testClutches(ctx) {
   await score("cg_airplaced", 0);
   await score("cg_c04_wins", 0);
   await score("cg_c04_n", 2);
-  await click(389, 69);
+  await click(387, 66);
   await atStage(384, 64);
   await command("execute if block 384 114 64 minecraft:air run say CLUTCH_RESET_OK", "CLUTCH_RESET_OK");
   await clutchRun(ctx, 4, 6, 3);
@@ -201,10 +201,15 @@ async function testPearl(ctx) {
     await choose("travel", "c58", x,z);
     let prior = -1, cur = -1;
     for (let i = 0; i < (attempt === 1 ? 7 : 1) || (cur !== 0 && i < 60); i++) {
-      if (i) { send("execute as SmokePlayer at @s run function craftgym:c58/start"); await delay(500); }
-      const active = visible();
-      assert.equal(active.length,1,"Exactly one visible pearl target");
-      cur=active[0];
+      if (i) { send("execute as SmokePlayer at @s run function craftgym:c58/start"); }
+      // Wait for the server's new variant and for the client chunk update.
+      // A fixed sleep can observe an old target under server load.
+      const variant = await getScore("cg_variant");
+      await wait(() => {
+        const active = visible();
+        return active.length === 1 && active[0] === variant - 1;
+      }, 8000);
+      cur=variant-1;
       assert.notEqual(cur,prior,"Target should change after retry");
       prior=cur;
     }

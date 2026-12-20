@@ -134,7 +134,7 @@ def generate_stats(pack: Pack, course: Course) -> None:
             )
         )
     if course.stay_on_result:
-        info.append(component("  |  地上のボタンで再挑戦", "aqua"))
+        info.append(component("  |  8番 右クリックで再挑戦 / 9番 ロビー", "aqua"))
     pack.function(
         f"{k}/feedback",
         [

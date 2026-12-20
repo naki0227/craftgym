@@ -58,12 +58,16 @@ def button(
     *,
     tag: str = "cg_static",
     label_scale: float = 1.25,
+    facing: str = "north",
 ) -> list[str]:
     command = encode(f"execute as @p[distance=..6] at @s run function craftgym:{function}")
+    dx, dz = {"north": (0, -1), "south": (0, 1), "west": (-1, 0), "east": (1, 0)}[facing]
     return [
         place(x, y, z, f"command_block[facing=north]{{Command:{command},auto:0b,TrackOutput:0b}}"),
-        place(x, y, z - 1, "stone_button[face=wall,facing=north]"),
-        label(x + 0.5, y + 1.25, z - 0.15, title, scale=label_scale, tag=tag),
+        place(x + dx, y, z + dz, f"stone_button[face=wall,facing={facing}]"),
+        label(
+            x + 0.5 + dx * 0.65, y + 1.25, z + 0.5 + dz * 0.65, title, scale=label_scale, tag=tag
+        ),
     ]
 
 

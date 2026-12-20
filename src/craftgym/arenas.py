@@ -8,6 +8,7 @@ from craftgym.arena_model import Arena
 from craftgym.arena_pearl import pearl
 from craftgym.arena_rta import rta
 from craftgym.arena_travel import travel
+from craftgym.course_guides import guide
 from craftgym.courses import Course
 from craftgym.geometry import Point, box, clear_volume, fail, fill
 from craftgym.pack import Pack, action, component
@@ -93,6 +94,14 @@ def generate_arena(pack: Pack, c: Course) -> None:
                     "cg_placed",
                     "cg_trident",
                     "cg_ladder",
+                    "cg_water",
+                    "cg_powder",
+                    "cg_web",
+                    "cg_scaffold",
+                    "cg_slime",
+                    "cg_hay",
+                    "cg_bed",
+                    "cg_boats",
                     "cg_lastuse",
                     "cg_airplaced",
                     "cg_vy",
@@ -106,7 +115,7 @@ def generate_arena(pack: Pack, c: Course) -> None:
             ],
             "scoreboard players set #boat cg_const 0",
             "scoreboard players set @s cg_phase 4",
-            action(component("準備 / READY — 自分のタイミングで開始", "aqua")),
+            action(component("準備: ", "aqua"), component(guide(c).input)),
         ],
     )
     pack.function(
@@ -114,6 +123,8 @@ def generate_arena(pack: Pack, c: Course) -> None:
         [
             f"execute if score @s cg_phase matches 4 {a.ready} run function craftgym:game/begin",
             f"execute if score @s cg_phase matches 4 unless entity {box(x - 12, 90, z - 27, 24, 84, 54)} run function craftgym:{k}/start",
+            "execute if score @s cg_phase matches 4 run "
+            + action(component("準備: ", "aqua"), component(guide(c).input)),
         ],
     )
     pack.function(
@@ -138,6 +149,10 @@ def generate_arena(pack: Pack, c: Course) -> None:
             # Do not change game mode: a player must still be able to use or collect
             # the bucket, inspect the clutch and walk down after the recorded result.
             "effect give @s minecraft:resistance 1000000 4 true",
+            """item replace entity @s hotbar.7 with minecraft:carrot_on_a_stick[minecraft:custom_name='{"text":"右クリック：もう一回","color":"green","italic":false}']""",
+            """item replace entity @s hotbar.8 with minecraft:warped_fungus_on_a_stick[minecraft:custom_name='{"text":"右クリック：ロビー","color":"aqua","italic":false}']""",
+            "scoreboard players set @s cg_retry_use 0",
+            "scoreboard players set @s cg_exit_use 0",
             f"function craftgym:{k}/feedback",
         ]
     if c.auto_retry:

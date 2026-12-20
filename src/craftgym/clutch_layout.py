@@ -44,7 +44,7 @@ def wall_clutch_geometry(c: Course, design: ClutchLayout) -> tuple[list[str], st
             Point(x + 10, top, z + 1),
             "cyan_concrete",
         ),
-        *button(x + 10, top + 2, z + 2, "退出", "game/lobby", tag="cg_trial_label"),
+        *button(x + 10, top + 2, z + 2, "退出", "game/lobby", facing="north", tag="cg_trial_label"),
     ]
     start = f"{x + 10.5} {top + 1} {z + 0.5} 90 12"
     return g, start

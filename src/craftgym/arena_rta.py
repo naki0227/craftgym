@@ -3,7 +3,7 @@
 from craftgym.arena_courses import pad, start_pad
 from craftgym.arena_model import Arena, ready_plate
 from craftgym.courses import Course
-from craftgym.geometry import Point, box, fail, fill, grounded, place, success
+from craftgym.geometry import Point, box, fail, fill, grounded, success
 
 
 def rta(c: Course) -> Arena:
@@ -19,13 +19,12 @@ def rta(c: Course) -> Arena:
         g.extend(
             [
                 pad(x, z - 17, 9, 30),
-                fill(Point(x - 8, 101, z - 4), Point(x - 3, 101, z + 2), "lava"),
+                fill(Point(x - 8, 100, z - 4), Point(x - 3, 100, z + 2), "lava"),
                 fill(Point(x - 9, 101, z - 5), Point(x - 9, 101, z + 3), "deepslate_tiles"),
                 fill(Point(x - 2, 101, z - 5), Point(x - 2, 101, z + 3), "deepslate_tiles"),
                 fill(Point(x - 9, 101, z - 5), Point(x - 2, 101, z - 5), "deepslate_tiles"),
                 fill(Point(x - 9, 101, z + 3), Point(x - 2, 101, z + 3), "deepslate_tiles"),
                 fill(Point(x + 1, 100, z), Point(x + 4, 100, z), "gold_block"),
-                place(x + 2, 101, z - 5, "water"),
             ]
         )
         items = [
@@ -37,15 +36,15 @@ def rta(c: Course) -> Arena:
         # The yellow marker is a suggested rectangular frame; a real lit portal at the marker wins.
         checks = [
             success(
-                f"if block {x + 2} 101 {z} minecraft:nether_portal if block {x + 3} 103 {z} minecraft:nether_portal"
+                f"if block {x + 2} 102 {z} minecraft:nether_portal[axis=x] if block {x + 3} 104 {z} minecraft:nether_portal[axis=x]"
             )
         ]
-        tip = "溶岩源からバケツだけでフレームを作り、金色の目印で点火"
+        tip = "金色の床の上に、溶岩源と水で黒曜石の枠を作り点火（角は不要）"
     elif k == "craft":
-        g.extend([pad(x, z - 17, 4, 13), place(x, 101, z - 10, "crafting_table")])
-        items = ["minecraft:oak_log 2", "minecraft:cobblestone 3", "minecraft:iron_ingot 3"]
+        g.append(pad(x, z - 17, 4, 13))
+        items = ["minecraft:oak_log 2", "minecraft:iron_ingot 3"]
         checks = [success('if entity @s[nbt={Inventory:[{id:"minecraft:iron_pickaxe"}]}]')]
-        tip = "資材をクラフトして鉄のツルハシを作る"
+        tip = "原木から板材・作業台・棒を作り、鉄のツルハシを完成させる"
     elif k == "combat":
         g.extend(
             [
@@ -57,10 +56,10 @@ def rta(c: Course) -> Arena:
         items = ["minecraft:iron_axe", "minecraft:iron_sword", "minecraft:shield"]
         for dx, dz in ((0, -4), (-3, 3), (3, 5)):
             entities.append(
-                f'summon minecraft:zombie {x + dx + 0.5} 101 {z + dz + 0.5} {{NoAI:1b,PersistenceRequired:1b,Silent:1b,ArmorItems:[{{}},{{}},{{}},{{id:"minecraft:netherite_helmet",count:1}}],Tags:["cg_trial","cg_target"]}}'
+                f'summon minecraft:husk {x + dx + 0.5} 101 {z + dz + 0.5} {{NoAI:1b,PersistenceRequired:1b,Silent:1b,Tags:["cg_trial","cg_target"]}}'
             )
         checks = [success("unless entity @e[tag=cg_target,distance=..40]")]
-        tip = "斧・剣の攻撃間隔を意識して3体の標的を倒す"
+        tip = "攻撃ゲージを見て満タンで攻撃。3体のハスクを倒す（タイム比較）"
     elif k == "barter":
         g.extend(
             [

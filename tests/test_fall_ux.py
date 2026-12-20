@@ -32,7 +32,7 @@ class FallUXTest(unittest.TestCase):
                         geometry,
                     )
                     self.assertIn(
-                        f"setblock {course.x + 5} 102 {course.z + 5} minecraft:stone_button",
+                        f"setblock {course.x + 3} 102 {course.z + 2} minecraft:stone_button",
                         geometry,
                     )
 
