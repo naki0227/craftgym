@@ -26,7 +26,12 @@ module.exports = async function testUI(ctx) {
   console.log("HUD_PASS",result);
   // Retry button is now supported by a real stone pedestal and buried command.
   await teleport(197.5,101,66.5);
-  await press(bot,{fn:"game/retry",facing:"north",pos:new Vec3(199,102,66)});
+  await wait(()=>Math.abs(bot.entity.position.x-197.5)<.2 && Math.abs(bot.entity.position.z-66.5)<.2);
+  await delay(350);
+  const retryControl={fn:"game/retry",facing:"north",pos:new Vec3(199,102,66)};
+  await press(bot,retryControl);
+  try { await wait(()=>bot.entity.position.y>113.5,2500); }
+  catch { await delay(1100); await press(bot,retryControl); await wait(()=>bot.entity.position.y>113.5,5000); }
   await atStage(192,64);
   await teleport(193.5,114,64.5);
   await delay(1800);
